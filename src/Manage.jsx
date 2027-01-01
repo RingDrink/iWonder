@@ -20,7 +20,7 @@ import {
   shortDate,
 } from "./shared";
 import { offline, mobile } from "./portable";
-import { Connect } from "./Chat";
+import { Connect, Effort } from "./Chat";
 import { Cloud } from "./Cloud";
 import { Preferences, ModelDefaults } from "./Shelf";
 export function Inbox() {
@@ -293,7 +293,7 @@ export function ImportPreview({ data, close, accept }) {
   );
 }
 function Models() {
-  const { state, change, run, busy, notice, invoke } = useApp();
+  const { state, change, run, busy, notice, invoke, refresh } = useApp();
   const [checkError, setCheckError] = useState(null);
   const [choices, setChoices] = useState({}),
     [pending, setPending] = useState("");
@@ -387,6 +387,7 @@ function Models() {
                   )}
                 </select>
               )}
+              <Effort model={m} disabled={!!pending || !!busy} />
               <button
                 className="link"
                 disabled={!!pending}
@@ -398,7 +399,8 @@ function Models() {
                   );
                   setPending("");
                   if (values) {
-                    setChoices({ ...choices, [m.id]: values });
+                    if (m.id === "codex") await refresh();
+                    else setChoices({ ...choices, [m.id]: values });
                     notice("连接成功 · " + values.length + " 个模型");
                   }
                 }}

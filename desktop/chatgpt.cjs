@@ -55,10 +55,32 @@ function isolated(r) {
 }
 const unsupported =
   "此版本的 Codex 未确认隔离阅读模式，未发送材料。请更新 Codex CLI 或在设置中选择兼容服务。";
+function modelCatalog(data) {
+  const efforts = Object.fromEntries(
+    data
+      .filter((x) => x.model || x.id)
+      .map((x) => [
+        x.model || x.id,
+        [
+          ...new Set(
+            (x.supportedReasoningEfforts || [])
+              .map((e) => e?.reasoningEffort)
+              .filter((v) => typeof v === "string" && v),
+          ),
+        ],
+      ]),
+  );
+  return { choices: Object.keys(efforts), efforts };
+}
+function selectedEffort(c) {
+  const value = c.effortByModel?.[c.model];
+  return c.efforts?.[c.model]?.includes(value) ? value : undefined;
+}
 function chatgpt({
   mode = "ask",
   messages = [],
   model,
+  effort,
   signal,
   onDelta,
   open,
@@ -93,7 +115,7 @@ function chatgpt({
     let finished = false,
       answer = "",
       last = "",
-      models = [];
+      models;
     const time = setTimeout(
       () => fail("ChatGPT 连接超时"),
       mode === "status" ? 18000 : 150000,
@@ -181,10 +203,10 @@ function chatgpt({
         rpc(4, "thread/start", sessionOptions(cwd, model));
       }
       if (id === 3) {
-        models = r.data.map((x) => x.model || x.id).filter(Boolean);
-        if (!models.length || mode === "status") return finish(models);
+        models = modelCatalog(r.data);
+        if (!models.choices.length || mode === "status") return finish(models);
         // Negotiate the reading session without sending any user material.
-        rpc(4, "thread/start", sessionOptions(cwd, models[0]));
+        rpc(4, "thread/start", sessionOptions(cwd, models.choices[0]));
       }
       if (id === 5) {
         const u = new URL(r.authUrl);
@@ -204,6 +226,7 @@ function chatgpt({
         if (mode !== "ask") return finish(models);
         rpc(6, "turn/start", {
           threadId: r.thread.id,
+          effort,
           input: [{ type: "text", text: JSON.stringify(messages) }],
         });
       }
@@ -225,4 +248,11 @@ function chatgpt({
     });
   });
 }
-module.exports = { chatgpt, executable, sessionOptions, isolated };
+module.exports = {
+  chatgpt,
+  executable,
+  sessionOptions,
+  isolated,
+  modelCatalog,
+  selectedEffort,
+};

@@ -685,6 +685,14 @@ th {
   max-width: 185px;
   padding: 4px;
 }
+.askBox select[aria-label="推理强度"] {
+  flex-shrink: 0;
+  max-width: 105px;
+  color: var(--dim);
+}
+.askBox .actions:has([aria-label="推理强度"]) {
+  flex-wrap: wrap;
+}
 .contextTokens {
   margin: 2px;
   gap: 5px;
