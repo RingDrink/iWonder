@@ -18,7 +18,10 @@ const seed = require("./seed.json");
 const root = path.resolve(__dirname, "..");
 const entry = pathToFileURL(path.join(root, "dist/index.html")).href;
 const test = process.argv.find((x) => x.startsWith("--iw-test="));
-if (test) app.setPath("userData", test.slice(10));
+if (test) {
+  app.setPath("userData", test.slice(10));
+  if (process.platform === "darwin") app.setActivationPolicy("accessory");
+}
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   let win,
@@ -355,6 +358,9 @@ else {
       minWidth: 360,
       minHeight: 560,
       show: false,
+      ...(test && process.platform === "darwin"
+        ? { focusable: false, hiddenInMissionControl: true }
+        : {}),
       title: "iWonder",
       autoHideMenuBar: true,
       backgroundColor: "#fafafa",
@@ -389,7 +395,8 @@ else {
     });
     win.loadURL(entry);
   }
-  app.on("second-instance", () => {
+  app.on("second-instance", (_event, argv) => {
+    if (test || argv.some((arg) => arg.startsWith("--iw-test="))) return;
     if (!win && app.isReady() && svc) return create();
     if (win) {
       win.restore();
@@ -403,7 +410,7 @@ else {
       if (process.platform !== "darwin") Menu.setApplicationMenu(null);
       else {
         app.setName("iWonder");
-        app.dock?.setIcon(path.join(root, "dist/icon.png"));
+        if (!test) app.dock?.setIcon(path.join(root, "dist/icon.png"));
       }
       session.defaultSession.setPermissionRequestHandler((_, __, done) =>
         done(false),
@@ -510,11 +517,12 @@ else {
             notice = e.message;
           });
       app.on("activate", () => {
-        if (!win) create();
+        if (!test && !win) create();
       });
     })
     .catch((err) => {
-      dialog.showErrorBox("iWonder 无法启动", err.message);
+      if (test) console.error(err);
+      else dialog.showErrorBox("iWonder 无法启动", err.message);
       app.quit();
     });
   app.on("window-all-closed", () => {

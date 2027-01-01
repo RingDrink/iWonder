@@ -36,6 +36,8 @@ Windows 压缩包解压到独立目录再启动，检查 CLI 示例、入门页�
 
 ## 运行检查
 
+需要保持当前桌面和全屏播放时，运行 `npm run check:background`。它只运行单元测试、构建和无头浏览器中的离线版与手机网页端测试。即使设置了 IW_CLOUD_TEST，也跳过需要启动 Electron 的跨端配对。桌面窗口、重启、恢复、打包应用和跨端配对由完整验收单独覆盖。
+
 从源码根目录执行。需要本机安装 Node.js、npm、Python 3 和 Chrome。Windows 电脑可将 IW_BROWSER 设为 msedge 测试 Edge。常规测试不会提交真实模型请求。
 
 ```sh

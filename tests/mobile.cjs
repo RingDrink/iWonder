@@ -177,7 +177,10 @@ async function test() {
     });
     await click("确认收录");
     await p.locator("dialog").waitFor({ state: "hidden" });
-    if (process.env.IW_CLOUD_TEST === "1") {
+    if (
+      process.env.IW_CLOUD_TEST === "1" &&
+      !process.argv.includes("--headless-only")
+    ) {
       const { launch } = require("./launch.cjs");
       const other = await launch(undefined, process.argv[2]);
       try {
