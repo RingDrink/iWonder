@@ -30,6 +30,8 @@ function linkNews(items) {
   return items.map((x) => {
     if (x.kind !== "event" || x.links.length >= 4) return x;
     const text = (
+        x.title +
+        " " +
         x.summary +
         " " +
         x.body.replace(/https?:\/\/\S+/g, "")

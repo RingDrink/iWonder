@@ -98,3 +98,51 @@ test("cover metadata, forbidden addresses, cache reuse and opt out", async (t) =
   assert.match(await read(url, () => false), /^data:image/);
   assert.equal(n, 1);
 });
+
+test("match title-only concepts and aliases without changing submitted links", () => {
+  const news = {
+    ...story,
+    title: "量化宽松政策重启，GDP 上涨",
+    links: ["manual"],
+  };
+  const [linked] = linkNews([
+    news,
+    term("量化宽松"),
+    { ...term("国内生产总值", "gdp"), aliases: ["GDP"] },
+  ]);
+  assert.deepEqual(linked.links, ["manual", "量化宽松", "gdp"]);
+  assert.deepEqual(news.links, ["manual"]);
+});
+
+test("queue a burst of covers without dropping URLs or exceeding four downloads", async (t) => {
+  const fs = require("node:fs");
+  const dir = fs.mkdtempSync(
+    require("node:path").join(require("node:os").tmpdir(), "iw-burst-"),
+  );
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let active = 0,
+    peak = 0,
+    checked = 0;
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const read = covers(dir, async () => {
+    peak = Math.max(peak, ++active);
+    await gate;
+    active--;
+    return Buffer.from("image");
+  });
+  const results = await Promise.all(
+    Array.from({ length: 70 }, (_, i) => {
+      let first = true;
+      return read("https://example.org/" + i, () => {
+        if (first && ++checked === 70) release();
+        first = false;
+        return true;
+      });
+    }),
+  );
+  assert.equal(peak, 4);
+  assert.equal(results.filter(Boolean).length, 70);
+});

@@ -166,8 +166,8 @@ function covers(dir, download = fetchPhoto) {
     try {
       return await fs.readFile(file);
     } catch {}
-    if (!allow() || miss.get(key) > Date.now() || waiting.length > 60)
-      return null;
+    if (!allow() || miss.get(key) > Date.now()) return null;
+    // Only approved public news URLs reach the queue, once per URL via pending.
     if (active >= 4) await new Promise((resolve) => waiting.push(resolve));
     active++;
     try {
