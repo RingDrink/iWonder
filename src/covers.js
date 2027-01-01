@@ -30,17 +30,23 @@ function theme(x) {
 }
 export function useCover(x) {
   const original = originals.has(x?.id);
-  const show = original || x?.kind === "event" || !!x?.image;
+  const media = x?.reading?.figures?.length ? x.reading.key : null;
+  const show = !!media || original || x?.kind === "event" || !!x?.image;
   const key =
-    show && !original && !x.image && x.url && !offline && !mobile
+    media ||
+    (show && !original && !x.image && x.url && !offline && !mobile
       ? x.url
-      : null;
+      : null);
   const [loaded, setLoaded] = useState(null);
   useEffect(() => {
     if (!key && !x?.image) return;
     let active = true;
     async function load() {
-      const src = x.image || (await window.iw?.call("cachedCover", key));
+      const src =
+        x.image ||
+        (media
+          ? await window.iw?.call("readingImage", { key: media, index: 0 })
+          : await window.iw?.call("cachedCover", key));
       if (!active || !src) return;
       const img = new Image();
       img.src = src;
@@ -51,7 +57,7 @@ export function useCover(x) {
     return () => {
       active = false;
     };
-  }, [key, x?.image]);
+  }, [key, media, x?.image]);
   if (!show) return null;
   const src = loaded && loaded.key === (key || x.image) ? loaded.src : null;
   return {

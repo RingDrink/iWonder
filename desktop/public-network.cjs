@@ -10,6 +10,16 @@ const publisherDomains = [
   ...[...presetUrls].map((url) => new URL(url).hostname.replace(/^www\./, "")),
   "news.ycombinator.com",
   "floodlightnews.org",
+  "aeon.co",
+  "aeonmedia.co",
+  "smithsonianmag.com",
+  "thisiscolossal.com",
+  "archdaily.com",
+  "adsttc.com",
+  "gamedeveloper.com",
+  "eu-images.contentstack.com",
+  "nature.com",
+  "media.springernature.com",
 ];
 // Only these exact feed endpoints may use a mapped address. In particular,
 // FeedBurner hosts unrelated publishers on the same domain.
@@ -102,7 +112,9 @@ async function publicResponse(u, signal, accept, article = false) {
           headers: {
             Accept: accept,
             "Accept-Encoding": "identity",
-            ...(!article && { "User-Agent": "iWonder (RSS reader)" }),
+            "User-Agent": article
+              ? "iWonder (article reader)"
+              : "iWonder (RSS reader)",
           },
         },
         resolve,

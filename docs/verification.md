@@ -75,7 +75,7 @@ npm run guide
 ## 仍需实机或外部环境
 
 - 没有将服务部署到公网。跨公网同步、远端 Bot 在电脑关机时直接投递、生产限流和服务器恢复不在本机验证范围内。真实 Grok Bot 供稿尚未收到，未设置每日例程。
-- 付费 API 服务、真实模型的持续可用性、实际计费、长时间后台运行、操作系统语音包和外部 Obsidian 插件未逐一验证。公开订阅的内容和可用性随时会变化。RSS 阅读的是源提供的正文或摘要，未自动抓取来源页面。
+- 付费 API 服务、真实模型的持续可用性、实际计费、长时间后台运行、操作系统语音包和外部 Obsidian 插件未逐一验证。公开订阅的内容和可用性随时会变化。桌面端开启「自动获取原文配图」后，打开公开 RSS 条目时尝试加载来源网页，关闭后可手动加载。正文与插图缓存在本机，不随原始条目同步。来源只开放预览、需要脚本渲染或正文结构无法识别时，保留订阅摘要和原网页入口。
 - Codex 隔离连接使用本机应用服务器的实验性接口。可通过 `codex app-server generate-json-schema --experimental --out <目录>` 核对 ThreadStartParams 与 ThreadStartResponse 中的 isolatedDynamicTools 字段。版本不兼容时停止提交材料，用户可以更新 Codex 或选择自己的 API。涉及三方服务时仍应核对服务条款与数据处理方式。
 
 本次于 2027-01-01 核对 [Codex App Server](https://developers.openai.com/codex/app-server/)、[Electron 打包说明](https://www.electronjs.org/docs/latest/tutorial/application-distribution)、[Android Emulator 命令行](https://developer.android.com/studio/run/emulator-commandline) 和 [Go 工具链](https://go.dev/dl/)。

@@ -242,8 +242,81 @@ function locateQuote(el, text) {
   r.setEnd(end[0], end[1] + 1);
   return r;
 }
+function ReadingFigure({ reading, index }) {
+  const [url, setUrl] = useState(null);
+  const [large, setLarge] = useState(false);
+  const ref = useRef();
+  useEffect(() => {
+    let alive = true;
+    const observer = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting) return;
+        observer.disconnect();
+        window.iw
+          .call("readingImage", { key: reading.key, index })
+          .then((src) => {
+            if (alive) setUrl(src || "");
+          })
+          .catch(() => {
+            if (alive) setUrl("");
+          });
+      },
+      { rootMargin: "500px" },
+    );
+    observer.observe(ref.current);
+    return () => {
+      alive = false;
+      observer.disconnect();
+    };
+  }, [reading.key, index]);
+  const { alt: label, width, height } = reading.figures[index];
+  const alt = label || "原文插图";
+  return (
+    <figure
+      className="readingFigure"
+      ref={ref}
+      style={
+        !url && width && height
+          ? { aspectRatio: width + "/" + height, maxWidth: width }
+          : undefined
+      }
+    >
+      {url ? (
+        <button onClick={() => setLarge(true)} aria-label={"放大图片 · " + alt}>
+          <img src={url} alt={alt} />
+        </button>
+      ) : (
+        <small>{url === null ? "载入插图…" : "图片未缓存，可在原文查看"}</small>
+      )}
+      {large && (
+        <dialog
+          ref={(n) => {
+            if (n && !n.open) n.showModal();
+          }}
+          onClose={() => setLarge(false)}
+          onClick={() => setLarge(false)}
+          className="artZoom"
+        >
+          <img src={url} alt={alt} />
+          <button aria-label="关闭大图">
+            <X />
+          </button>
+        </dialog>
+      )}
+    </figure>
+  );
+}
 export function Reader({ x }) {
-  const cover = useCover(x);
+  const reading = x.reading;
+  const cover = useCover(reading?.figures.length ? null : x);
+  const [fetching, setFetching] = useState(false);
+  const figures = (after) =>
+    reading?.figures.map((f, i) =>
+      f.after === after ? (
+        <ReadingFigure key={reading.key + i} reading={reading} index={i} />
+      ) : null,
+    );
+  const feed = x.id.startsWith("feed-");
   const context = useApp();
   const {
     lib,
@@ -264,6 +337,25 @@ export function Reader({ x }) {
     update,
     previewPlan,
   } = context;
+  async function fetchArticle() {
+    setFetching(true);
+    try {
+      if (await invoke("loadReading", x.id)) await context.refresh();
+    } finally {
+      setFetching(false);
+    }
+  }
+  useEffect(() => {
+    if (
+      feed &&
+      !reading &&
+      state.fetchCovers &&
+      !offline &&
+      !mobile &&
+      x.rssSource
+    )
+      void fetchArticle();
+  }, [x.id]);
   const ref = useRef();
   const [quote, setQuote] = useState("");
   const used = new Set();
@@ -272,7 +364,7 @@ export function Reader({ x }) {
     x.translation || (translated?.body === x.body ? translated.text : null);
   const english = /[A-Za-z]{3,}\s+[A-Za-z]{2,}/.test(x.body);
   const parallel =
-    x.kind === "article" &&
+    (x.kind === "article" || feed) &&
     english &&
     /[\u3400-\u9fff]/.test(translation || "") &&
     x.body.split(/\n+/).filter(Boolean).length ===
@@ -410,12 +502,13 @@ export function Reader({ x }) {
       </div>
       <Crumbs />
       <article
-        className="prose"
+        className={"prose" + (mode === "对照" ? " bilingual" : "")}
         ref={ref}
         style={{ "--size": lib.size + "px" }}
       >
         <div className="tag">
-          {
+          {reading?.format ||
+            (feed && x.body.length < 600 ? "订阅摘要" : null) ||
             {
               event: "事件简报",
               concept: "概念",
@@ -423,12 +516,45 @@ export function Reader({ x }) {
               timeline: "时间线",
               source: "原文",
               article: "文章",
-            }[x.kind]
-          }
+            }[x.kind]}
           　/　{x.topics.join(" · ")}
         </div>
         <h1>{x.title}</h1>
+        {reading?.originalTitle && reading.originalTitle !== x.title && (
+          <p className="readingOriginal">{reading.originalTitle}</p>
+        )}
         <Meta x={x} />
+        {reading?.credit && <small>{reading.credit}</small>}
+        {feed &&
+          (!reading ||
+            reading.format === "仅摘要" ||
+            reading.format === "视频介绍" ||
+            reading.format === "音频介绍") && (
+            <div className="articleOps">
+              {!reading && x.rssSource && !mobile && !offline && (
+                <button
+                  className="soft"
+                  disabled={fetching}
+                  onClick={fetchArticle}
+                >
+                  {fetching ? "正在读取原网页…" : "加载图文正文"}
+                </button>
+              )}
+              {x.url && (
+                <button
+                  className="link"
+                  onClick={() => invoke("external", x.url)}
+                >
+                  {reading?.format === "视频介绍"
+                    ? "观看原视频"
+                    : reading?.format === "音频介绍"
+                      ? "收听原音频"
+                      : "打开来源网页"}{" "}
+                  <ArrowUpRight />
+                </button>
+              )}
+            </div>
+          )}
         {!!x.aliases?.length && <small>也称 {x.aliases.join(" · ")}</small>}
         {highlight && (
           <blockquote>
@@ -461,7 +587,7 @@ export function Reader({ x }) {
             {english && !translation && (
               <button
                 className="link"
-                disabled={!!busy}
+                disabled={!!busy || fetching}
                 onClick={() =>
                   state.active ? translate() : go("ai", "settings")
                 }
@@ -514,7 +640,8 @@ export function Reader({ x }) {
         {x.source?.startsWith("AI ·") && (
           <small>AI 整理，信息未经独立核实</small>
         )}
-        {!["我的笔记", "Obsidian", "Markdown 导入"].includes(x.source) &&
+        {!reading &&
+          !["我的笔记", "Obsidian", "Markdown 导入"].includes(x.source) &&
           !(
             x.kind === "article" &&
             x.origin &&
@@ -526,7 +653,8 @@ export function Reader({ x }) {
               {markText({ text: x.summary, x, used }, context)}
             </p>
           )}
-        {cover && (
+        {figures(0)}
+        {cover && !reading && (
           <figure>
             <img width="800" height="520" src={cover.src} alt={cover.label} />
             <figcaption>{cover.label}</figcaption>
@@ -552,6 +680,7 @@ export function Reader({ x }) {
                   {markText({ text: chinese[i], x, used }, context)}
                 </p>
               )}
+              {figures(i + 1)}
             </React.Fragment>
           ))
         )}

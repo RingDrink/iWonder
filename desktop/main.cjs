@@ -64,10 +64,18 @@ else {
             .map((x) => x.url)
         : [],
     );
+    const snapshot = store.snapshot();
+    snapshot.items = readings
+      .decorate(snapshot.items)
+      .map((x) =>
+        x.id.startsWith("feed-") && store.owner(x.id) === "rss"
+          ? { ...x, rssSource: true }
+          : x,
+      );
     return {
       fetchCovers: enabled,
       autoTerms: store.get("autoTerms") === true,
-      ...store.snapshot(),
+      ...snapshot,
       ...svc.expose(),
       cloud: account.info(),
       active: store.get("active"),
@@ -174,8 +182,24 @@ else {
   const readCover = require("./covers.cjs").covers(
     path.join(app.getPath("userData"), "covers-v1"),
   );
+  const readings = require("./reading.cjs").library(
+    path.join(app.getPath("userData"), "readings-v1"),
+  );
   let publicNews = new Set();
   const actions = {
+    readingImage: readings.image,
+    loadReading: async (id) => {
+      const x = store.publicRows().find((x) => x.id === id);
+      if (!x?.url || store.owner(id) !== "rss")
+        throw Error("仅支持公开订阅文章");
+      await readings.fetchArticle(
+        x,
+        () =>
+          store.owner(id) === "rss" &&
+          store.publicRows().some((y) => y.id === id && y.url === x.url),
+      );
+      return true;
+    },
     cachedCover: (url) =>
       readCover(
         url,

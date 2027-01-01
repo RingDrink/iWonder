@@ -5,10 +5,11 @@ const fs = require("node:fs/promises"),
 const { target, safeAddress, publicResponse } = require("./public-network.cjs");
 async function get(input, kind, signal, hops = 0) {
   const u = target(input);
+  const html = kind === "html" || kind === "article";
   const res = await publicResponse(
     u,
     signal,
-    kind === "html" ? "text/html" : "image/jpeg,image/png,image/webp",
+    html ? "text/html" : "image/jpeg,image/png,image/webp",
     true,
   );
   const type = res.headers["content-type"] || "";
@@ -23,12 +24,14 @@ async function get(input, kind, signal, hops = 0) {
   }
   if (
     res.statusCode !== 200 ||
-    !(kind === "html" ? /^text\/html\b/i : /^image\/(jpeg|png|webp)\b/i).test(
-      type,
-    )
+    !(html ? /^text\/html\b/i : /^image\/(jpeg|png|webp)\b/i).test(type)
   ) {
     res.destroy();
-    throw Error("无可用图片");
+    throw Error(
+      kind === "article"
+        ? "来源未返回可读取的网页，请打开原文。"
+        : "无可用图片",
+    );
   }
   let size = 0;
   const chunks = [];
@@ -38,7 +41,7 @@ async function get(input, kind, signal, hops = 0) {
       chunks.push(b.subarray(0, b.length - (size - 1500000)));
       break;
     }
-    if (size > 6000000) throw Error("资源过大");
+    if (size > (html ? 4000000 : 6000000)) throw Error("资源过大");
     chunks.push(b);
     if (
       kind === "html" &&

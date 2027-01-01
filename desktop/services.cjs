@@ -152,6 +152,31 @@ function services({
         });
         return batch[0].id;
       }
+      if (arg.mode === "translate") {
+        const paragraphs = arg.input.split(/\n+/).filter((p) => p.trim());
+        const output = [];
+        for (let i = 0; i < paragraphs.length;) {
+          const start = i;
+          let size = 0;
+          while (
+            i < paragraphs.length &&
+            (i === start || size + paragraphs[i].length <= 5200)
+          )
+            size += paragraphs[i++].length;
+          const text = await complete({
+            ...arg,
+            input: paragraphs.slice(start, i).join("\n\n"),
+          });
+          const translated = text
+            .trim()
+            .split(/\n+/)
+            .filter((p) => p.trim());
+          if (translated.length !== i - start)
+            throw Error("译文和原文段落数量不一致，未保存错位的译文。请重试。");
+          output.push(...translated);
+        }
+        return output.join("\n\n");
+      }
       const answer = await complete(arg);
       if (["generate", "concept"].includes(arg.mode)) {
         const data = ai.generated(

@@ -951,7 +951,7 @@ export function Settings() {
                   自动获取原文配图
                 </label>
                 <small>
-                  公开新闻缺图时访问原文和图片网站，图片缓存在本机。无图时显示主题插画。
+                  公开新闻缺图时访问来源网站。打开订阅时加载原文和插图，缓存在本机。
                 </small>
                 <label className="check">
                   <input
