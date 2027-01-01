@@ -85,6 +85,10 @@ async function test() {
     await click("收起提问");
     await click("英语精读");
     await p.locator(".lead h2 button").tap();
+    await p.locator(".prose .translated").first().waitFor();
+    assert.equal(await p.locator(".prose .translated").count(), 3);
+    await click("正文");
+    assert.equal(await p.locator(".prose .translated").count(), 0);
     await click("对照");
     await shot("english");
     await p

@@ -82,7 +82,7 @@ export function Discover() {
     ...lib.interests.filter((t) => events.some((e) => e.topics.includes(t))),
     ...topics.filter(
       (t) =>
-        !lib.interests.includes(t) && events.some((e) => e.topics.includes(t)),
+        !lib.interests.includes(t) && events.some((e) => e.topics[0] === t),
     ),
   ];
   return (

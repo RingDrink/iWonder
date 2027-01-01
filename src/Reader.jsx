@@ -270,7 +270,16 @@ export function Reader({ x }) {
   const [translated, setTranslation] = useState(null);
   const translation =
     x.translation || (translated?.body === x.body ? translated.text : null);
-  const mode = translation ? page.language || "正文" : "正文";
+  const english = /[A-Za-z]{3,}\s+[A-Za-z]{2,}/.test(x.body);
+  const parallel =
+    x.kind === "article" &&
+    english &&
+    /[\u3400-\u9fff]/.test(translation || "") &&
+    x.body.split(/\n+/).filter(Boolean).length ===
+      translation.split(/\n+/).filter(Boolean).length;
+  const mode = translation
+    ? page.language || (parallel ? "对照" : "正文")
+    : "正文";
   async function cacheKey() {
     const value = await crypto.subtle.digest(
       "SHA-256",
@@ -294,7 +303,6 @@ export function Reader({ x }) {
       live = false;
     };
   }, [x.id, x.body, lib.translations?.[x.id]]);
-  const english = /[A-Za-z]{3,}\s+[A-Za-z]{2,}/.test(x.body);
   const original = x.original && x.original.trim() !== x.body.trim();
   const highlight = lib.edition?.items.find((item) => item.id === x.id);
   const versions = (state.versions || []).filter((v) => v.item.id === x.id);
