@@ -120,6 +120,13 @@ function App() {
     await refresh();
     return true;
   }
+  const needsCatalog = state?.models?.some(
+    (m) => m.id === "codex" && m.needsCatalog,
+  );
+  const showModels = chat?.show || page.key === "settings";
+  useEffect(() => {
+    if (needsCatalog && showModels) change("listModels", "codex");
+  }, [needsCatalog, showModels]);
   function patch(fields) {
     if (typeof fields === "function") fields = fields(latest.current);
     const next = { ...latest.current, ...fields };

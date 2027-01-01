@@ -2,7 +2,7 @@ const { subject } = require("./subject.cjs");
 const fs = require("node:fs"),
   path = require("node:path"),
   { createHash } = require("node:crypto");
-const { chatgpt } = require("./chatgpt.cjs"),
+const { chatgpt, selectedEffort } = require("./chatgpt.cjs"),
   ai = require("./provider.cjs"),
   { collect, isStructured } = require("./collect.cjs");
 const { createVault } = require("./vault.cjs"),
@@ -45,6 +45,9 @@ function services({
         name: "ChatGPT · 订阅",
         model: c.model,
         choices: c.choices,
+        efforts: c.efforts?.[c.model],
+        effort: selectedEffort(c),
+        needsCatalog: !c.efforts,
       });
     return {
       models,
@@ -74,7 +77,7 @@ function services({
     }
   }
   async function connect(model) {
-    const choices = await chatgpt({
+    const { choices, efforts } = await chatgpt({
       mode: "login",
       open: (u) => shell.openExternal(u),
     });
@@ -84,7 +87,10 @@ function services({
       : choices.includes(codex()?.model)
         ? codex().model
         : choices[0];
-    store.set("models", { ...configs(), codex: { model: selected, choices } });
+    store.set("models", {
+      ...configs(),
+      codex: { ...codex(), model: selected, choices, efforts },
+    });
     store.set("active", "codex");
     return selected;
   }
@@ -102,7 +108,13 @@ function services({
           signal = controller.signal,
           onDelta = spec.mode === "ask" ? sendDelta : undefined;
         if (id === "codex")
-          return chatgpt({ model: c.model, messages, signal, onDelta });
+          return chatgpt({
+            model: c.model,
+            effort: selectedEffort(c),
+            messages,
+            signal,
+            onDelta,
+          });
         return ai.request(c, safeStorage, messages, signal, onDelta);
       };
       if (arg.mode === "digest")
@@ -309,10 +321,25 @@ function services({
     connect,
     listModels: async (id) => {
       if (id !== "codex") return ai.list(configs()[id], safeStorage);
-      const choices = await chatgpt({ mode: "status" });
+      const { choices, efforts } = await chatgpt({ mode: "status" });
       if (codex())
-        store.set("models", { ...configs(), codex: { ...codex(), choices } });
+        store.set("models", {
+          ...configs(),
+          codex: { ...codex(), choices, efforts },
+        });
       return choices;
+    },
+    chooseEffort: ({ model, effort }) => {
+      const all = configs(),
+        c = all.codex;
+      if (
+        !c ||
+        model !== c.model ||
+        (effort !== "" && !c.efforts?.[model]?.includes(effort))
+      )
+        throw Error("当前模型不支持该推理强度，请刷新模型列表");
+      c.effortByModel = { ...c.effortByModel, [model]: effort };
+      store.set("models", all);
     },
     chooseModel: ({ id, model }) => {
       const all = configs();
