@@ -153,18 +153,37 @@ function services({
       controller = null;
     }
   }
+  // Keep a finite sweep across ticks so new names cannot displace pending
+  // submissions. Only the manual picker is limited to the first 100 names.
+  let sweep;
   function autoFolder() {
     const root = folder();
     if (!root || !store.get("trustedFolder")) return 0;
     const hash = (x) => createHash("sha256").update(x).digest("hex");
     const prev = store.get("seenFolder") || {};
-    const files = incoming();
-    let changed = 0;
-    for (const name of files) {
+    if (!sweep || sweep.root !== root || !sweep.names.length) {
+      const names = incoming(Infinity);
+      // Inspect new names first, then revisit known files for edits.
+      names.sort(
+        (a, b) =>
+          Number(Object.hasOwn(prev, a)) - Number(Object.hasOwn(prev, b)),
+      );
+      sweep = { root, names: names.reverse() };
+    }
+    let changed = 0,
+      bytes = 0,
+      dirty = false;
+    for (
+      let i = 0;
+      i < 100 && sweep.names.length && bytes < 8 * 1024 * 1024;
+      i++
+    ) {
+      const name = sweep.names.pop();
       try {
         const file = path.join(root, name),
           stat = fs.lstatSync(file);
         if (!stat.isFile() || stat.size > 2097152) continue;
+        bytes += stat.size;
         const raw = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "");
         const digest = hash(raw);
         if (prev[name] === digest) continue;
@@ -177,12 +196,13 @@ function services({
           data,
         );
         prev[name] = digest;
+        dirty = true;
         changed += result.added + result.updates;
       } catch (e) {
         notify("跳过 " + name + " · " + e.message.slice(0, 130));
       }
     }
-    store.set("seenFolder", prev);
+    if (dirty) store.set("seenFolder", prev);
     return changed;
   }
   async function reload() {
@@ -378,6 +398,7 @@ function services({
       return shell.openExternal("eudic://dict/" + encodeURIComponent(word));
     },
     trustFolder: (value) => {
+      sweep = undefined;
       store.set("trustedFolder", value === true);
       return autoFolder();
     },
