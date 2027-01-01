@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "iw-china",
+      "kind": "topic",
+      "title": "中国古代史",
+      "summary": "从唐到清，王朝的更替并不总有清晰的分界。",
+      "body": "元朝在 1271 年定国号，南宋则延续到 1279 年。把它们放在同一条时间线上，可以看到两段历史重叠的八年。",
+      "topics": ["中国古代史"],
+      "source": "史密森尼亚洲艺术国家博物馆",
+      "url": "https://asia.si.edu/education/educator-resources/teaching-china-with-the-smithsonian/interactives/timelines/timeline-of-chinese-history-art-and-culture/",
+      "links": [],
+      "blocks": [
+        {
+          "type": "timeline",
+          "title": "唐至清 · 朝代节选",
+          "points": [
+            {
+              "when": "618",
+              "end": "907",
+              "label": "唐朝",
+              "target": "iw-tang",
+              "detail": "从长安到藩镇，进入唐朝的时间线。"
+            },
+            {
+              "when": "907",
+              "end": "960",
+              "label": "五代",
+              "detail": "中原政权多次更替，南方同时存在多个政权。"
+            },
+            {
+              "when": "960",
+              "end": "1279",
+              "label": "宋朝",
+              "detail": "北宋与南宋以 1127 年为界。"
+            },
+            {
+              "when": "1271",
+              "end": "1368",
+              "label": "元朝",
+              "detail": "1271 年定国号，1279 年灭南宋。"
+            },
+            {
+              "when": "1368",
+              "end": "1644",
+              "label": "明朝"
+            },
+            {
+              "when": "1644",
+              "end": "1911",
+              "label": "清朝",
+              "detail": "这里从入关记至辛亥革命。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "iw-tang",
+      "kind": "topic",
+      "title": "唐朝",
+      "topics": ["唐朝", "中国古代史"],
+      "summary": "长安的繁盛与唐朝的中段转折。",
+      "body": "唐代长安的街头汇聚了远方来的商人、使节和僧侣。八世纪中叶，持续多年的战事动摇了朝廷对地方的控制。",
+      "links": [],
+      "source": "大都会艺术博物馆",
+      "url": "https://www.metmuseum.org/essays/tang-dynasty-618-906",
+      "blocks": [
+        {
+          "type": "timeline",
+          "title": "唐朝 · 关键节点",
+          "points": [
+            {
+              "when": "618",
+              "label": "唐朝建立",
+              "detail": "李渊称帝。"
+            },
+            {
+              "when": "690",
+              "end": "705",
+              "label": "武周",
+              "detail": "武则天改国号为周。"
+            },
+            {
+              "when": "8 世纪上半叶",
+              "label": "长安与盛唐文化"
+            },
+            {
+              "when": "755",
+              "end": "763",
+              "label": "安史之乱",
+              "target": "iw-rebellion",
+              "detail": "这场战事如何改变了唐朝？"
+            },
+            {
+              "when": "907",
+              "label": "唐朝结束"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "iw-rebellion",
+      "kind": "article",
+      "title": "安史之乱",
+      "topics": ["唐朝", "中国古代史"],
+      "summary": "755 年，安禄山起兵。战事至 763 年结束，唐朝的统治仍延续了一个多世纪。",
+      "body": "安禄山曾统领边防重兵。叛乱爆发后，朝廷需要调动不同地区的军队平叛。地方军镇的力量在战后也很难完全收回。\n\n因此，理解这场战争有两条不同的时间尺度。一条是从叛乱到平定的几年，另一条则是此后朝廷与地方军镇长期的权力消长。",
+      "source": "史密森尼亚洲艺术国家博物馆",
+      "url": "https://asia.si.edu/education/educator-resources/teaching-china-with-the-smithsonian/interactives/timelines/timeline-of-chinese-history-art-and-culture/",
+      "links": []
+    }
+  ]
+}

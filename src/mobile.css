@@ -1,0 +1,78 @@
+:root {
+  color-scheme: light dark;
+}
+#root > .empty {
+  color: CanvasText;
+}
+.toast {
+  width: max-content;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+/* Keep finishing a note reachable when the keyboard reduces usable height. */
+.editorDialog {
+  max-height: 94dvh;
+}
+.editorDialog .dialogContent {
+  padding: 0 18px 16px;
+}
+.editorDialog .dialogContent > .row:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--paper);
+  padding: 16px 0 10px;
+  margin-bottom: 6px;
+}
+.editorDialog .dialogContent > .row:first-child > button {
+  flex: none;
+  white-space: nowrap;
+  min-height: 42px;
+}
+.editorDialog h2 {
+  min-width: 0;
+  font-size: 18px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.editorDialog blockquote {
+  max-height: 12dvh;
+  overflow: auto;
+  margin-bottom: 12px;
+}
+.editorDialog .dialogContent textarea {
+  min-height: 105px;
+  height: min(36dvh, 350px);
+  margin-bottom: 6px;
+  resize: none;
+}
+.editorDialog .noteActions {
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+.editorDialog .noteActions button {
+  padding: 6px;
+  min-height: 42px;
+}
+@media (max-height: 580px) {
+  .editorDialog .dialogContent > .row:first-child {
+    padding-top: 10px;
+  }
+  .editorDialog .segments {
+    margin: 0 0 8px;
+  }
+  .editorDialog .dialogContent textarea {
+    height: 31dvh;
+  }
+  .editorDialog h2 {
+    font-size: 16px;
+  }
+}
+@media (max-width: 354px) {
+  .editorDialog .noteActions {
+    flex-wrap: wrap;
+  }
+}

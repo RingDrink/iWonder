@@ -1,0 +1,8 @@
+artifacts/
+release/
+dist/
+node_modules/
+src/lexicon.json
+docs/bundle.schema.json
+mobile/ios/web/
+cloud/.wrangler/
