@@ -273,6 +273,23 @@ test("mapped publisher articles can use body JSON-LD without trusting other host
       url.origin + "/story.jpg",
     ]);
   }
+  for (const host of [
+    "science.nasa.gov",
+    "wp.technologyreview.com",
+    "news.ycombinator.com",
+    "floodlightnews.org",
+  ]) {
+    const page = await get("https://" + host + "/post", "html", signal);
+    assert.equal(new URL(page.url).hostname, host);
+  }
+  await assert.rejects(
+    get("https://fakenasa.gov/story", "html", signal),
+    /网络地址/,
+  );
+  await assert.rejects(
+    get("https://unlisted.example.org/story", "html", signal),
+    /网络地址/,
+  );
   await assert.rejects(
     get("https://www.solidot.org.example.com/story", "html", signal),
     /网络地址/,

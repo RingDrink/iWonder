@@ -4,9 +4,13 @@ const { isIP, BlockList } = require("node:net"),
 const presetUrls = new Set(
   require("./feed-presets.json").map(([, url]) => url),
 );
-const presetHosts = new Set(
-  [...presetUrls].map((url) => new URL(url).hostname.replace(/^www\./, "")),
-);
+// Publisher pages and media may use different subdomains. Aggregator links
+// never grant a new domain access to the reserved address range.
+const publisherDomains = [
+  ...[...presetUrls].map((url) => new URL(url).hostname.replace(/^www\./, "")),
+  "news.ycombinator.com",
+  "floodlightnews.org",
+];
 const special = new BlockList();
 for (const [address, bits] of [
   ["2001::", 23],
@@ -44,7 +48,10 @@ function safeAddress(ip, host, href, article = false) {
   if (a === 198 && (b === 18 || b === 19))
     return (
       presetUrls.has(href) ||
-      (article && presetHosts.has(host.replace(/^www\./, ""))) ||
+      (article &&
+        publisherDomains.some(
+          (domain) => host === domain || host.endsWith("." + domain),
+        )) ||
       /(^|\.)(blog\.google|googleapis\.com|techcrunch\.com|zaobao\.com(\.sg)?|zbstatic5\.com|bbc\.com|bbci\.co\.uk|ithome\.com|gcores\.com|gamesindustry\.biz|gnwcdn\.com|openai\.com|the-decoder\.com|anthropic\.com|claude\.com|ctfassets\.net|gcores\.com\.cn|wordpress\.com|theverge\.com|github\.com|githubassets\.com)$/i.test(
         host,
       )
