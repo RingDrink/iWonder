@@ -17,10 +17,20 @@ function contains(text, term) {
 // Only remove a trailing credit when the reader already has all three fields.
 function readingCopy(x) {
   if (!x.source || !x.url || !x.date) return x;
-  const suffix = `来源：${x.source}。原文：${x.url}。报道日期：${x.date}。`;
-  const raw = x.body.trimEnd();
-  if (!raw.endsWith(suffix)) return x;
-  const body = raw.slice(0, -suffix.length).trimEnd();
+  let body = x.body.trimEnd();
+  for (const [label, value] of [
+    ["报道日期", x.date],
+    ["原文", x.url],
+    ["来源", x.source],
+  ]) {
+    if (!body.endsWith(value)) body = body.replace(/[。；;.]$/u, "").trimEnd();
+    if (!body.endsWith(value)) return x;
+    body = body.slice(0, -value.length).trimEnd();
+    if (!/[：:]$/.test(body)) return x;
+    body = body.slice(0, -1).trimEnd();
+    if (!body.endsWith(label)) return x;
+    body = body.slice(0, -label.length).trimEnd();
+  }
   return body ? { ...x, body } : x;
 }
 // Leave submitted records intact for deduplication and sync.
@@ -33,6 +43,30 @@ function linkNews(items) {
           term,
           terms.has(term) && terms.get(term) !== item.id ? null : item.id,
         );
+  // Legacy generated cards sometimes name an ordinary carrier of a concept.
+  // Prefer the independently defined core only for inferred links.
+  for (const card of items) {
+    if (
+      card.kind !== "concept" ||
+      !card.source?.startsWith("AI · ") ||
+      !card.id.startsWith("term-")
+    )
+      continue;
+    const title = card.title.toLowerCase();
+    const core = title.replace(
+      /(?:运输船|船|车辆|厂商|供应商|生产商|制造商|公司|工厂)$/u,
+      "",
+    );
+    if (
+      core !== title &&
+      core.length >= 3 &&
+      terms.get(core) &&
+      terms.get(core) !== card.id &&
+      terms.get(title) === card.id &&
+      card.summary?.toLowerCase().includes(core)
+    )
+      terms.delete(title);
+  }
   const sorted = [...terms]
     .filter(([, id]) => id)
     .sort(([a], [b]) => b.length - a.length);

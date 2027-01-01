@@ -171,3 +171,37 @@ test("hide only duplicated trailing news credits while retaining the original su
     assert.equal(linkNews([original])[0].body, original.body);
   }
 });
+test("prefer an established concept over a generated carrier, but keep distinct technical terms and editorial links", () => {
+  const gas = term("液化天然气", "gas"),
+    ship = {
+      ...term("液化天然气船", "term-ship"),
+      source: "AI · test",
+      summary: "用于运输液化天然气的船舶",
+    };
+  const news = {
+    ...story,
+    title: "液化天然气船",
+    summary: "液化天然气船航行",
+    body: "出口管制与自选择偏差",
+  };
+  const core = term("出口管制"),
+    bias = term("自选择偏差");
+  const links = (x, ...cards) => linkNews([x, ...cards])[0].links;
+  assert.deepEqual(links(news, ship), [ship.id]);
+  assert.deepEqual(
+    new Set(links(news, gas, ship, term("出口"), core, bias, term("偏差"))),
+    new Set([gas.id, core.id, bias.id]),
+  );
+  assert.deepEqual(links(news, gas, { ...ship, source: "编辑" }), [ship.id]);
+  assert(links({ ...news, links: [ship.id] }, gas, ship).includes(ship.id));
+});
+test("read credits with line breaks and punctuation variants", () => {
+  const x = {
+    ...story,
+    source: "来源A",
+    url: "https://example.org/a.b",
+    date: "2027-01-01",
+    body: "正文。\n来源: 来源A\n原文：https://example.org/a.b；报道日期: 2027-01-01",
+  };
+  assert.equal(linkNews([x])[0].body, "正文。");
+});
