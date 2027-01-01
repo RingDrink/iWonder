@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { RefreshCw, Plus, ArrowRight } from "lucide-react";
 import { useApp, Head, Back, Meta, Empty } from "./shared";
 import urls from "../desktop/urls.cjs";
+import editorial from "../desktop/editorial.cjs";
 import examples from "../desktop/feed-presets.json";
 export function Feeds() {
   const { lib, patch, invoke, notice, select, byId, go, refresh } = useApp();
@@ -47,7 +48,9 @@ export function Feeds() {
     const items = new Map();
     for (const f of list) {
       const values = await invoke("feed", f);
-      for (const v of values || []) items.set(v.id, v);
+      for (const v of values || []) {
+        if (!editorial.programme(byId.get(v.id) || v)) items.set(v.id, v);
+      }
     }
     setRows([...items.values()].sort((a, b) => b.date.localeCompare(a.date)));
     setPending(false);
@@ -68,7 +71,7 @@ export function Feeds() {
       <p className="muted">
         添加公开 RSS 或 Atom
         地址。在发现页刷新可直接填充，下面可以逐条预览。每个来源最多预览 30
-        条，原文语言和发布时间以来源为准。
+        条，自动跳过音视频节目。仅有摘要的缓存可在搜索中查阅。
       </p>
       <label className="check setting">
         <input

@@ -28,7 +28,7 @@ function theme(x) {
   for (const c of x.id) n = (31 * n + c.charCodeAt(0)) >>> 0;
   return choices[n % choices.length];
 }
-export function useCover(x) {
+export function useCover(x, thumbnail = false) {
   const original = originals.has(x?.id);
   const media = x?.reading?.figures?.length ? x.reading.key : null;
   const show = !!media || original || x?.kind === "event" || !!x?.image;
@@ -45,7 +45,11 @@ export function useCover(x) {
       const src =
         x.image ||
         (media
-          ? await window.iw?.call("readingImage", { key: media, index: 0 })
+          ? await window.iw?.call("readingImage", {
+              key: media,
+              index: 0,
+              thumbnail,
+            })
           : await window.iw?.call("cachedCover", key));
       if (!active || !src) return;
       const img = new Image();
@@ -57,7 +61,7 @@ export function useCover(x) {
     return () => {
       active = false;
     };
-  }, [key, media, x?.image]);
+  }, [key, media, x?.image, thumbnail]);
   if (!show) return null;
   const src = loaded && loaded.key === (key || x.image) ? loaded.src : null;
   return {

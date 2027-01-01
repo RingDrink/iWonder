@@ -4,6 +4,7 @@ const {
   ipcMain,
   safeStorage,
   dialog,
+  nativeImage,
   shell,
   session,
   Menu,
@@ -184,6 +185,7 @@ else {
   );
   const readings = require("./reading.cjs").library(
     path.join(app.getPath("userData"), "readings-v1"),
+    { nativeImage },
   );
   let publicNews = new Set();
   const actions = {
@@ -196,7 +198,10 @@ else {
         x,
         () =>
           store.owner(id) === "rss" &&
-          store.publicRows().some((y) => y.id === id && y.url === x.url),
+          store
+            .publicRows()
+            .some((y) => y.id === id && y.url === x.url && y.body === x.body),
+        () => refresh("reading-ready"),
       );
       return true;
     },
@@ -445,6 +450,7 @@ else {
       );
       svc = require("./services.cjs").services({
         store,
+        recommend: readings.recommend,
         safeStorage,
         shell,
         dialog,

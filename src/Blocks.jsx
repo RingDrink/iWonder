@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useCover } from "./covers";
 import { ArrowUpRight, ChevronRight, Search } from "lucide-react";
 import { useApp, Rows, Segments, Empty, Find } from "./shared";
 function pointMatches(p, q) {
@@ -121,6 +122,20 @@ export function Crumbs() {
     </div>
   );
 }
+function CollectionEntry({ item }) {
+  const { go } = useApp();
+  const cover = useCover(item.reading?.figures.length ? item : null, true);
+  return (
+    <button className="file collectionEntry" onClick={() => go(item.id)}>
+      {cover && <img src={cover.src} alt="" />}
+      <span>
+        <strong>{item.title}</strong>
+        <small>{item.summary}</small>
+      </span>
+      <ChevronRight />
+    </button>
+  );
+}
 export function Blocks({ x }) {
   const { go, byId, page, update, stack } = useApp();
   const parent = stack.at(-2);
@@ -173,19 +188,23 @@ export function Blocks({ x }) {
         return (
           <section key={i}>
             <h2>{b.title}</h2>
-            {b.ids.map((id, j) => (
-              <button key={j} className="file" onClick={() => go(id)}>
-                <span>
-                  {b.type === "reference"
-                    ? "[" + (j + 1) + "] "
-                    : b.type === "outline"
-                      ? j + 1 + ". "
-                      : ""}
-                  {byId.get(id)?.title || id}
-                </span>
-                <ArrowUpRight />
-              </button>
-            ))}
+            {b.ids.map((id, j) =>
+              b.type === "collection" && byId.get(id)?.reading ? (
+                <CollectionEntry key={j} item={byId.get(id)} />
+              ) : (
+                <button key={j} className="file" onClick={() => go(id)}>
+                  <span>
+                    {b.type === "reference"
+                      ? "[" + (j + 1) + "] "
+                      : b.type === "outline"
+                        ? j + 1 + ". "
+                        : ""}
+                    {byId.get(id)?.title || id}
+                  </span>
+                  <ArrowUpRight />
+                </button>
+              ),
+            )}
           </section>
         );
       })}

@@ -9,7 +9,11 @@ async function get(input, kind, signal, hops = 0) {
   const res = await publicResponse(
     u,
     signal,
-    html ? "text/html" : "image/jpeg,image/png,image/webp",
+    html
+      ? "text/html"
+      : kind === "illustration"
+        ? "image/jpeg,image/png,image/webp,image/gif"
+        : "image/jpeg,image/png,image/webp",
     true,
   );
   const type = res.headers["content-type"] || "";
@@ -24,7 +28,13 @@ async function get(input, kind, signal, hops = 0) {
   }
   if (
     res.statusCode !== 200 ||
-    !(html ? /^text\/html\b/i : /^image\/(jpeg|png|webp)\b/i).test(type)
+    !(
+      html
+        ? /^text\/html\b/i
+        : kind === "illustration"
+          ? /^image\/(jpeg|png|webp|gif)\b/i
+          : /^image\/(jpeg|png|webp)\b/i
+    ).test(type)
   ) {
     res.destroy();
     throw Error(

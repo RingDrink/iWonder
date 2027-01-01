@@ -552,7 +552,7 @@ export function SearchPage() {
       .toLowerCase()
       .includes(q),
   );
-  const matches = items
+  const matches = [...byId.values()]
     .filter((x) =>
       [
         x.title,

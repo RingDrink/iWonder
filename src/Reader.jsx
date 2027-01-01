@@ -1,9 +1,11 @@
 import { useCover } from "./covers";
 import React, { useEffect, useRef, useState } from "react";
+import editorial from "../desktop/editorial.cjs";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
+import { ReadingFlow, useReadingPosition } from "./ReadingFlow";
 import "katex/dist/katex.min.css";
 import { Blocks, Crumbs, Relations } from "./Blocks";
 import { BookOpen, Languages } from "lucide-react";
@@ -16,6 +18,7 @@ import {
   Quote,
   AArrowUp,
   AArrowDown,
+  ListTree,
 } from "lucide-react";
 import {
   useApp,
@@ -242,81 +245,14 @@ function locateQuote(el, text) {
   r.setEnd(end[0], end[1] + 1);
   return r;
 }
-function ReadingFigure({ reading, index }) {
-  const [url, setUrl] = useState(null);
-  const [large, setLarge] = useState(false);
-  const ref = useRef();
-  useEffect(() => {
-    let alive = true;
-    const observer = new IntersectionObserver(
-      ([e]) => {
-        if (!e.isIntersecting) return;
-        observer.disconnect();
-        window.iw
-          .call("readingImage", { key: reading.key, index })
-          .then((src) => {
-            if (alive) setUrl(src || "");
-          })
-          .catch(() => {
-            if (alive) setUrl("");
-          });
-      },
-      { rootMargin: "500px" },
-    );
-    observer.observe(ref.current);
-    return () => {
-      alive = false;
-      observer.disconnect();
-    };
-  }, [reading.key, index]);
-  const { alt: label, width, height } = reading.figures[index];
-  const alt = label || "原文插图";
-  return (
-    <figure
-      className="readingFigure"
-      ref={ref}
-      style={
-        !url && width && height
-          ? { aspectRatio: width + "/" + height, maxWidth: width }
-          : undefined
-      }
-    >
-      {url ? (
-        <button onClick={() => setLarge(true)} aria-label={"放大图片 · " + alt}>
-          <img src={url} alt={alt} />
-        </button>
-      ) : (
-        <small>{url === null ? "载入插图…" : "图片未缓存，可在原文查看"}</small>
-      )}
-      {large && (
-        <dialog
-          ref={(n) => {
-            if (n && !n.open) n.showModal();
-          }}
-          onClose={() => setLarge(false)}
-          onClick={() => setLarge(false)}
-          className="artZoom"
-        >
-          <img src={url} alt={alt} />
-          <button aria-label="关闭大图">
-            <X />
-          </button>
-        </dialog>
-      )}
-    </figure>
-  );
-}
 export function Reader({ x }) {
   const reading = x.reading;
-  const cover = useCover(reading?.figures.length ? null : x);
+  const cover = useCover(reading ? null : x);
   const [fetching, setFetching] = useState(false);
-  const figures = (after) =>
-    reading?.figures.map((f, i) =>
-      f.after === after ? (
-        <ReadingFigure key={reading.key + i} reading={reading} index={i} />
-      ) : null,
-    );
+  const [contents, setContents] = useState(false);
   const feed = x.id.startsWith("feed-");
+  const programme = editorial.programme(x);
+  const preview = reading?.format === "仅摘要";
   const context = useApp();
   const {
     lib,
@@ -348,6 +284,7 @@ export function Reader({ x }) {
   useEffect(() => {
     if (
       feed &&
+      !programme &&
       !reading &&
       state.fetchCovers &&
       !offline &&
@@ -363,15 +300,34 @@ export function Reader({ x }) {
   const translation =
     x.translation || (translated?.body === x.body ? translated.text : null);
   const english = /[A-Za-z]{3,}\s+[A-Za-z]{2,}/.test(x.body);
-  const parallel =
-    (x.kind === "article" || feed) &&
-    english &&
-    /[\u3400-\u9fff]/.test(translation || "") &&
+  const aligned =
+    !!translation &&
     x.body.split(/\n+/).filter(Boolean).length ===
       translation.split(/\n+/).filter(Boolean).length;
+  const parallel =
+    aligned &&
+    (x.kind === "article" || feed) &&
+    english &&
+    /[\u3400-\u9fff]/.test(translation);
   const mode = translation
-    ? page.language || (parallel ? "对照" : "正文")
+    ? page.language === "对照" && !aligned
+      ? "正文"
+      : page.language || (parallel ? "对照" : "正文")
     : "正文";
+  const fullRead = !!reading && !preview && !programme && x.body.length >= 260;
+  const remember = useReadingPosition(ref, fullRead, mode, lib.size);
+  const languages = translation && (
+    <Segments
+      values={aligned ? ["正文", "对照", "译文"] : ["正文", "译文"]}
+      value={mode}
+      change={(language) => {
+        if (mode !== language) {
+          remember();
+          update({ language });
+        }
+      }}
+    />
+  );
   async function cacheKey() {
     const value = await crypto.subtle.digest(
       "SHA-256",
@@ -429,6 +385,25 @@ export function Reader({ x }) {
     .split(/\n+/)
     .filter(Boolean);
   const chinese = translation?.split(/\n+/).filter(Boolean) || [];
+  const roles = ((mode !== "译文" || aligned) && reading?.roles) || {};
+  const sections = Object.keys(roles)
+    .map(Number)
+    .filter((i) => roles[i] === "heading" && paragraphs[i]);
+  const endnotes = sections.find((i) =>
+    /^(Endnotes|尾注|注释)$/i.test(paragraphs[i]),
+  );
+  function jump(index) {
+    setContents(false);
+    requestAnimationFrame(() => {
+      const block = ref.current?.querySelector(
+        '[data-paragraph="' + index + '"]',
+      );
+      if (!block) return;
+      const notes = block.closest("details");
+      if (notes) notes.open = true;
+      block.scrollIntoView({ block: "start" });
+    });
+  }
   const notes = lib.notes.filter((n) => n.ref === x.id);
   const event = x.kind === "event";
   useEffect(() => {
@@ -471,20 +446,32 @@ export function Reader({ x }) {
   );
   return (
     <div className="reading">
-      <div className="row tools">
+      <div className={"row tools" + (fullRead ? " readerTools" : "")}>
         <Back />
+        {fullRead && languages}
         <div className="actions">
+          {sections.length >= 2 && (
+            <Icon label="文章目录" onClick={() => setContents(true)}>
+              <ListTree />
+            </Icon>
+          )}
           <Icon
             label="减小字号"
             disabled={lib.size <= 16}
-            onClick={() => patch({ size: lib.size - 1 })}
+            onClick={() => {
+              remember();
+              patch({ size: lib.size - 1 });
+            }}
           >
             <AArrowDown />
           </Icon>
           <Icon
             label="增大字号"
             disabled={lib.size >= 24}
-            onClick={() => patch({ size: lib.size + 1 })}
+            onClick={() => {
+              remember();
+              patch({ size: lib.size + 1 });
+            }}
           >
             <AArrowUp />
           </Icon>
@@ -499,7 +486,24 @@ export function Reader({ x }) {
             </button>
           )}
         </div>
+        {fullRead && <span className="readProgress" aria-hidden="true" />}
       </div>
+      {contents && (
+        <Modal title="文章目录" close={() => setContents(false)}>
+          <div className="articleContents" role="navigation" aria-label="章节">
+            {sections.map((i, j) => (
+              <button key={i} className="file" onClick={() => jump(i)}>
+                <small>{String(j + 1).padStart(2, "0")}</small>
+                <span>
+                  {mode === "对照"
+                    ? chinese[i] || paragraphs[i]
+                    : paragraphs[i]}
+                </span>
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
       <Crumbs />
       <article
         className={"prose" + (mode === "对照" ? " bilingual" : "")}
@@ -507,16 +511,18 @@ export function Reader({ x }) {
         style={{ "--size": lib.size + "px" }}
       >
         <div className="tag">
-          {reading?.format ||
-            (feed && x.body.length < 600 ? "订阅摘要" : null) ||
-            {
-              event: "事件简报",
-              concept: "概念",
-              topic: "专题",
-              timeline: "时间线",
-              source: "原文",
-              article: "文章",
-            }[x.kind]}
+          {x.blocks?.some((b) => b.type === "collection")
+            ? "合辑"
+            : reading?.format ||
+              (feed && x.body.length < 600 ? "订阅摘要" : null) ||
+              {
+                event: "事件简报",
+                concept: "概念",
+                topic: "专题",
+                timeline: "时间线",
+                source: "原文",
+                article: "文章",
+              }[x.kind]}
           　/　{x.topics.join(" · ")}
         </div>
         <h1>{x.title}</h1>
@@ -525,36 +531,43 @@ export function Reader({ x }) {
         )}
         <Meta x={x} />
         {reading?.credit && <small>{reading.credit}</small>}
-        {feed &&
-          (!reading ||
-            reading.format === "仅摘要" ||
-            reading.format === "视频介绍" ||
-            reading.format === "音频介绍") && (
+        {feed && (!reading || preview || programme) && (
+          <div className="readingNotice">
+            {programme ? (
+              "这是此前保存的音视频节目介绍，已移出推荐。"
+            ) : fetching ? (
+              <span role="status">正在从来源加载图文正文…</span>
+            ) : preview ? (
+              "来源仅提供预览，以下内容不完整。"
+            ) : x.body.length < 600 ? (
+              "以下是订阅源提供的摘要。"
+            ) : (
+              "以下是订阅源提供的内容。"
+            )}
             <div className="articleOps">
-              {!reading && x.rssSource && !mobile && !offline && (
-                <button
-                  className="soft"
-                  disabled={fetching}
-                  onClick={fetchArticle}
-                >
-                  {fetching ? "正在读取原网页…" : "加载图文正文"}
-                </button>
-              )}
+              {!programme &&
+                x.rssSource &&
+                !mobile &&
+                !offline &&
+                !fetching && (
+                  <button className="soft" onClick={fetchArticle}>
+                    {preview ? "重试加载正文" : "加载图文正文"}
+                  </button>
+                )}
               {x.url && (
                 <button
                   className="link"
                   onClick={() => invoke("external", x.url)}
                 >
-                  {reading?.format === "视频介绍"
-                    ? "观看原视频"
-                    : reading?.format === "音频介绍"
-                      ? "收听原音频"
-                      : "打开来源网页"}{" "}
-                  <ArrowUpRight />
+                  打开来源网页 <ArrowUpRight />
                 </button>
               )}
             </div>
-          )}
+          </div>
+        )}
+        {fetching && fullRead && (
+          <small role="status">正文已加载，正在读取插图…</small>
+        )}
         {!!x.aliases?.length && <small>也称 {x.aliases.join(" · ")}</small>}
         {highlight && (
           <blockquote>
@@ -626,12 +639,9 @@ export function Reader({ x }) {
             )}
           </div>
         )}
-        {translation && (
-          <Segments
-            values={["正文", "对照", "译文"]}
-            value={mode}
-            change={(language) => update({ language })}
-          />
+        {!fullRead && languages}
+        {translation && !aligned && (
+          <small>译文与原文段数不同，可切换阅读。</small>
         )}
         {!translation && english && <small>选中英文单词或短语即可查词。</small>}
         {x.occurred && x.occurred !== x.date && (
@@ -653,7 +663,6 @@ export function Reader({ x }) {
               {markText({ text: x.summary, x, used }, context)}
             </p>
           )}
-        {figures(0)}
         {cover && !reading && (
           <figure>
             <img width="800" height="520" src={cover.src} alt={cover.label} />
@@ -668,28 +677,10 @@ export function Reader({ x }) {
             <Rich item={x}>{x.body}</Rich>
           </div>
         ) : (
-          paragraphs.map((p, i) => (
-            <React.Fragment key={i}>
-              {p.startsWith("## ") ? (
-                <h2>{p.slice(3)}</h2>
-              ) : (
-                <p>{markText({ text: p, x, used }, context)}</p>
-              )}
-              {mode === "对照" && chinese[i] && (
-                <p className="translated">
-                  {markText({ text: chinese[i], x, used }, context)}
-                </p>
-              )}
-              {figures(i + 1)}
-            </React.Fragment>
-          ))
+          <ReadingFlow
+            {...{ x, paragraphs, roles, chinese, mode, endnotes, used }}
+          />
         )}
-        {mode === "对照" &&
-          chinese.slice(paragraphs.length).map((p, i) => (
-            <p key={i} className="translated">
-              {p}
-            </p>
-          ))}
         {original && (
           <details
             className="original"
@@ -708,7 +699,7 @@ export function Reader({ x }) {
         <Blocks x={x} />
         {x.id === "real" && <Purchasing />}
         {x.id === "entangled" && <Entangle />}
-        {x.url && (
+        {x.url && !(feed && (!reading || preview || programme)) && (
           <button
             className="link source"
             onClick={() => invoke("external", x.url)}

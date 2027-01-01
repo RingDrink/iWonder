@@ -1,134 +1,56 @@
-const { parse } = require("parse5");
-const { candidates } = require("./covers.cjs");
-const { target } = require("./public-network.cjs");
-function extract(html, url) {
-  const tree = parse(html);
-  const attr = (n, k) => n.attrs?.find((a) => a.name === k)?.value || "";
-  const cls = (n) => attr(n, "class").split(/\s+/);
-  const host = new URL(url).hostname;
-  const roots = [],
-    fallback = [];
-  function scan(n, level = 0) {
-    if (
-      level > 110 ||
-      /^(nav|footer|script|style|aside|template|noscript|form|button|iframe|svg)$/.test(
-        n.tagName,
-      )
-    )
-      return;
-    if (
-      cls(n).some((c) =>
-        [
-          "article-content",
-          "ArticleBase-BodyContent",
-          "entry-content",
-          "c-article-body",
-          "afd-post-content",
-        ].includes(c),
-      ) ||
-      attr(n, "id") === "article" ||
-      (cls(n).includes("post__content") && cls(n).includes("wysiwyg"))
-    ) {
-      roots.push(n);
-      return;
-    }
-    if (n.tagName === "article" || cls(n).includes("c-article-main-column"))
-      fallback.push(n);
-    for (const child of n.childNodes || []) scan(child, level + 1);
-  }
-  scan(tree);
-  const ps = [],
-    imgs = [],
-    seen = new Set();
-  let stopped = false,
-    restricted = false;
-  const skip = (n) =>
-    /^(script|style|nav|header|footer|aside|iframe|button|form|svg|template|noscript|audio)$/.test(
-      n.tagName,
-    ) ||
-    attr(n, "aria-hidden") === "true" ||
-    cls(n).some((c) =>
-      /^(no-pagemarks|pullquote|related|advertisement|newsletter|social-share|Contributors-|article-meta|c-ad__|c-article-share|c-article-references|c-article-supplementary|comments__|newsletter-|article-block__citation|article-block__reuse|wp-block-buttons)/i.test(
-        c,
-      ),
-    );
-  function words(n, d = 0) {
-    if (d > 110 || skip(n)) return "";
-    if (n.nodeName === "#text") return n.value;
-    if (n.tagName === "br") return " ";
-    return (n.childNodes || []).map((c) => words(c, d + 1)).join("");
-  }
-  function photo(u, alt, pos) {
-    if (!u || imgs.length >= 36 || /\.svg(?:\?|$)/i.test(u)) return;
-    try {
-      const src = target(new URL(u, url)).href;
-      if (
-        seen.has(src) ||
-        /avatar|logo|placeholder|tracking|pixel\.gif|favicon/i.test(src)
-      )
-        return;
-      seen.add(src);
-      imgs.push([pos, src, alt.slice(0, 350)]);
-    } catch {}
-  }
-  function visit(n, d = 0, inside = false) {
-    if (stopped || d > 110 || skip(n)) return;
-    if (n.tagName === "img")
-      photo(attr(n, "data-src") || attr(n, "src"), attr(n, "alt"), ps.length);
-    const block =
-      !inside &&
-      /^(p|h2|h3|h4|figcaption|li|blockquote)$/.test(n.tagName) &&
-      !(n.childNodes || []).some((c) => c.tagName === "p");
-    if (block) {
-      const s = words(n).replace(/\s+/g, " ").trim();
-      if (/^Did you know\?$/.test(s) && host === "www.archdaily.com") {
-        stopped = true;
-        return;
-      }
-      if (
-        /^access options$|^subscribe to (read|continue)|^this is a preview of subscription content/i.test(
-          s,
-        )
-      ) {
-        restricted = stopped = true;
-        return;
-      }
-      if (
-        /^(Related topics|More on this story|References|Supplementary information|Rights and permissions|About the Author|Cite this work|Reuse this work freely|Author information|Comments|Latest on:)$/i.test(
-          s,
-        )
-      ) {
-        stopped = true;
-        return;
-      }
-      if (
-        s &&
-        !/^(Email|Bluesky|Facebook|LinkedIn|Reddit|Whatsapp|X)$/.test(s) &&
-        !/^\+ \d+$|^Share$/.test(s) &&
-        s !== ps.at(-1) &&
-        !/^Advertisement$|^Listen to this essay|^Sign up for |^Follow .{1,40} on (Twitter|Instagram)/i.test(
-          s,
-        )
-      )
-        ps.push(s);
-    }
-    for (const c of n.childNodes || []) visit(c, d + 1, inside || block);
-  }
-  for (const n of roots.length ? roots : fallback.slice(0, 1)) visit(n);
-  if (!imgs.length || host === "aeon.co" || host.includes("nasa.gov"))
-    photo(candidates(html, url)[0], "", 0);
-  const video = /\/(videos|sounds)\//.test(url);
-  return { ps, imgs, video, restricted };
-}
-module.exports = { extract };
-
+const { extract } = require("./article.cjs");
+const { recommendable } = require("./editorial.cjs");
+const { plain } = require("./feeds.cjs");
 const fs = require("node:fs"),
   path = require("node:path"),
   { createHash } = require("node:crypto");
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 const keyOf = (x) => hash(JSON.stringify([x.id, x.url, x.body]));
-function library(dir) {
+// Older RSS imports can contain multi-kilobyte <img> tags or a copy of
+// the site menu. Compare actual prose rather than the size of the payload.
+function substantial(body, original) {
+  const min = /[\u3400-\u9fff]{3}/.test(body) ? 100 : 270;
+  const prose = plain(original)
+    .split(/\n+/)
+    .filter((p) => p.length >= 50)
+    .join("");
+  return body.length >= min && body.length >= prose.length * 0.8;
+}
+// The renderer supports animated GIF and WebP even on systems whose
+// nativeImage decoder only recognises PNG and JPEG.
+function dimensions(bytes, type, nativeImage) {
+  if (type === "gif") {
+    return { width: bytes.readUInt16LE(6), height: bytes.readUInt16LE(8) };
+  }
+  if (type === "webp") {
+    switch (bytes.toString("ascii", 12, 16)) {
+      case "VP8X":
+        return {
+          width: bytes.readUIntLE(24, 3) + 1,
+          height: bytes.readUIntLE(27, 3) + 1,
+        };
+      case "VP8 ":
+        return {
+          width: bytes.readUInt16LE(26) & 0x3fff,
+          height: bytes.readUInt16LE(28) & 0x3fff,
+        };
+      case "VP8L": {
+        const size = bytes.readUInt32LE(21);
+        return {
+          width: (size & 0x3fff) + 1,
+          height: ((size >> 14) & 0x3fff) + 1,
+        };
+      }
+      default:
+        return { width: 0, height: 0 };
+    }
+  }
+  return nativeImage?.createFromBuffer(bytes).getSize() || {};
+}
+function library(dir, { get = require("./covers.cjs").get, nativeImage } = {}) {
   const loaded = new Map(),
+    pending = new Map(),
+    thumbnails = new Map(),
     active = new Map();
   const file = (key) => path.join(dir, key + ".json");
   function load(x) {
@@ -143,14 +65,23 @@ function library(dir) {
     }
     const v = loaded.get(key);
     if (!v || !Array.isArray(v.figures) || typeof v.body !== "string") return x;
-    const { title, summary, body, translation, figures, format, credit } = v;
+    const {
+      title,
+      summary,
+      body,
+      translation,
+      figures,
+      format,
+      credit,
+      roles,
+    } = v;
     return {
       ...x,
       title: title || x.title,
       summary: summary || x.summary,
       body,
       translation,
-      reading: { key, figures, format, credit, originalTitle: x.title },
+      reading: { key, figures, format, credit, roles, originalTitle: x.title },
     };
   }
   function decorate(items) {
@@ -161,7 +92,7 @@ function library(dir) {
       return row;
     });
   }
-  async function image({ key, index }) {
+  async function image({ key, index, thumbnail = false }) {
     const fig = active.get(key)?.figures?.[index];
     if (
       !fig ||
@@ -171,87 +102,155 @@ function library(dir) {
     )
       return null;
     try {
-      return (
-        "data:image/" +
-        fig.type +
-        ";base64," +
-        (await fs.promises.readFile(path.join(dir, fig.hash))).toString(
-          "base64",
-        )
-      );
+      if (thumbnail && thumbnails.has(fig.hash))
+        return thumbnails.get(fig.hash);
+      const bytes = await fs.promises.readFile(path.join(dir, fig.hash));
+      if (active.get(key)?.figures?.[index]?.hash !== fig.hash) return null;
+      if (thumbnail && nativeImage) {
+        const img = nativeImage.createFromBuffer(bytes);
+        const { width, height } = img.getSize();
+        if (width && height) {
+          const small =
+            Math.max(width, height) > 420
+              ? img.resize(width > height ? { width: 420 } : { height: 420 })
+              : img;
+          const data =
+            "data:image/jpeg;base64," + small.toJPEG(82).toString("base64");
+          if (thumbnails.size >= 80)
+            thumbnails.delete(thumbnails.keys().next().value);
+          thumbnails.set(fig.hash, data);
+          return data;
+        }
+      }
+      return "data:image/" + fig.type + ";base64," + bytes.toString("base64");
     } catch {
       return null;
     }
   }
-  async function save(x, data, images) {
+  async function save(x, data, images, allow = () => true) {
     await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
     const figures = [];
-    for (const { bytes, after, type, alt, width, height } of images) {
+    const seen = new Set();
+    for (const { bytes, after, type, alt, width, height, credit } of images) {
       const digest = hash(bytes);
+      if (seen.has(digest)) continue;
+      seen.add(digest);
       await fs.promises.writeFile(path.join(dir, digest), bytes, {
         mode: 0o600,
       });
-      figures.push({ after, type, alt, hash: digest, width, height });
+      figures.push({ after, type, alt, hash: digest, width, height, credit });
     }
     const key = keyOf(x),
       entry = { ...data, figures };
-    await fs.promises.writeFile(file(key), JSON.stringify(entry), {
-      mode: 0o600,
-    });
-    loaded.set(key, entry);
+    const temp = file(key) + ".partial";
+    try {
+      await fs.promises.writeFile(temp, JSON.stringify(entry), { mode: 0o600 });
+      if (!allow()) throw Error("订阅已变更");
+      await fs.promises.rename(temp, file(key));
+      loaded.set(key, entry);
+    } catch (e) {
+      await fs.promises.rm(temp, { force: true });
+      throw e;
+    }
   }
-  async function fetchArticle(x, allow) {
-    const { get } = require("./covers.cjs");
+  function typeOf(bytes) {
+    if (bytes.subarray(0, 3).toString("hex") === "ffd8ff") return "jpeg";
+    if (bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a")
+      return "png";
+    if (
+      bytes.toString("ascii", 0, 4) === "RIFF" &&
+      bytes.toString("ascii", 8, 12) === "WEBP"
+    )
+      return "webp";
+    if (/^GIF8[79]a/.test(bytes.toString("ascii", 0, 6)) && bytes.length >= 10)
+      return "gif";
+  }
+  async function download(x, allow, onText) {
     if (!allow()) throw Error("此条目不是公开订阅");
+    const current = load(x);
+    if (current.reading && current.reading.format !== "仅摘要") return;
     const signal = AbortSignal.timeout(30000);
     const page = await get(x.url, "article", signal);
-    const { ps, imgs, video, restricted } = extract(
+    if (!allow()) throw Error("订阅已变更");
+    const { ps, imgs, video, restricted, incomplete, roles } = extract(
       page.bytes.toString(),
       page.url,
     );
-    if (
-      restricted ||
-      !ps.length ||
-      (!video && ps.join("").length < Math.max(270, x.body.length * 0.8))
-    )
-      throw Error("来源只提供预览，或未识别到文章正文。请查看原网页。");
-    imgs.sort((a, b) => a[0] - b[0]);
     const body = ps.join("\n\n");
-    if (body.length > 120000) throw Error("正文过长，请在来源网站阅读");
-    const images = [];
-    let total = 0;
-    for (const [after, url, alt] of imgs) {
-      if (!allow() || signal.aborted || total >= 12000000) break;
-      try {
-        const { bytes } = await get(url, "image", signal);
-        const type =
-          bytes.subarray(0, 3).toString("hex") === "ffd8ff"
-            ? "jpeg"
-            : bytes.toString("ascii", 1, 4) === "PNG"
-              ? "png"
-              : bytes.toString("ascii", 8, 12) === "WEBP"
-                ? "webp"
-                : null;
-        if (type) {
-          images.push({ after, bytes, type, alt });
-          total += bytes.length;
-        }
-      } catch {}
+    if (
+      video ||
+      restricted ||
+      incomplete ||
+      !ps.length ||
+      !substantial(body, x.body)
+    ) {
+      // A preview is still searchable. Never replace a complete RSS payload
+      // with the login page, a player description or a clipped web article.
+      if (!current.reading && (video || x.body.length < 600)) {
+        await save(
+          x,
+          { body: x.body, format: video ? "节目介绍" : "仅摘要" },
+          [],
+          allow,
+        );
+        return;
+      }
+      throw Error("来源没有提供更完整的正文，已保留订阅内容。");
     }
+    if (body.length > 120000) throw Error("正文过长，请在来源网站阅读");
+    const data = { body, roles, format: "原文" };
+    await save(x, data, [], allow);
+    if (!imgs.length) return;
+    onText?.();
+    // A slow CDN should neither delay the text nor reorder its illustrations.
+    const images = [];
+    let total = 0,
+      cursor = 0;
+    async function worker() {
+      while (
+        cursor < imgs.length &&
+        !signal.aborted &&
+        total < 12000000 &&
+        allow()
+      ) {
+        const i = cursor++;
+        const [after, url, alt, credit] = imgs[i];
+        try {
+          const { bytes } = await get(url, "illustration", signal);
+          const type = typeOf(bytes);
+          if (!type || total + bytes.length > 12000000) continue;
+          const { width, height } = dimensions(bytes, type, nativeImage);
+          if (
+            width !== undefined &&
+            (Math.max(width, height) < 150 ||
+              Math.min(width, height) < 30 ||
+              width * height > 25000000)
+          )
+            continue;
+          total += bytes.length;
+          images[i] = { after, bytes, type, alt, width, height, credit };
+        } catch {
+          // Missing images never invalidate a readable article.
+        }
+      }
+    }
+    await Promise.all([worker(), worker(), worker()]);
     if (!allow()) throw Error("订阅已变更");
-    await save(
-      x,
-      {
-        body,
-        format: x.url.includes("/sounds/")
-          ? "音频介绍"
-          : video
-            ? "视频介绍"
-            : "原文",
-      },
-      images,
-    );
+    if (images.length) await save(x, data, images.filter(Boolean), allow);
   }
-  return { decorate, image, save, fetchArticle };
+  async function fetchArticle(x, allow, onText) {
+    const key = keyOf(x);
+    if (!pending.has(key)) {
+      pending.set(
+        key,
+        download(x, allow, onText).finally(() => pending.delete(key)),
+      );
+    }
+    return pending.get(key);
+  }
+  function recommend(x) {
+    return !x.id.startsWith("feed-") || recommendable(load(x));
+  }
+  return { decorate, image, save, fetchArticle, recommend };
 }
-module.exports.library = library;
+module.exports = { extract, library };

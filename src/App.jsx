@@ -26,6 +26,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import terms from "../desktop/terms.cjs";
+import editorial from "../desktop/editorial.cjs";
 import { C, Icon } from "./shared";
 import { Discover, Topics, Library, SearchPage } from "./Pages";
 import { Reader, NoteEditor, Peek } from "./Reader";
@@ -81,13 +82,18 @@ function App() {
       api?.systemDark?.() ?? matchMedia("(prefers-color-scheme: dark)").matches,
   );
   const page = stack.at(-1);
-  const items = useMemo(
+  const catalog = useMemo(
     () => terms.linkNews(state?.items || []),
     [state?.items],
   );
+  // Keep the complete lookup for notes, bookmarks and previously saved links.
+  const items = useMemo(
+    () => catalog.filter(editorial.recommendable),
+    [catalog],
+  );
   const lib = state?.library;
   const dark = lib?.theme === "night" || (lib?.theme === "auto" && system);
-  const byId = useMemo(() => new Map(items.map((x) => [x.id, x])), [items]);
+  const byId = useMemo(() => new Map(catalog.map((x) => [x.id, x])), [catalog]);
   const topics = useMemo(
     () => [...new Set(items.flatMap((x) => x.topics))],
     [items],
@@ -160,6 +166,7 @@ function App() {
     const off = api.listen((msg) => {
       if (msg === "已存入收件箱") setStack([{ key: "inbox" }]);
       refresh();
+      if (msg === "reading-ready") return;
       notice(msg || "Agent 已更新阅读内容");
     });
     return () => {
@@ -741,7 +748,7 @@ function App() {
         <main ref={scroll} tabIndex={-1}>
           <div key={page.key + page.id} className={"content " + page.key}>
             {x ? (
-              <Reader x={x} />
+              <Reader key={x.id} x={x} />
             ) : Page ? (
               <Page />
             ) : (

@@ -69,6 +69,7 @@ function safeAddress(ip, host, href, article = false) {
     return (
       presetUrls.has(href) ||
       (!article && mappedFeeds.has(href)) ||
+      (article && host === "th-thumbnailer.cdn-si-edu.com") ||
       (article &&
         publisherDomains.some(
           (domain) => host === domain || host.endsWith("." + domain),

@@ -175,11 +175,28 @@ export function markText({ text, x, used = new Set() }, { byId, peek, lib }) {
   return parts;
 }
 export function Meta({ x }) {
+  const detail = React.useMemo(() => {
+    if (!x.reading)
+      return x.id?.startsWith("feed-") && x.body?.length < 600
+        ? "订阅摘要"
+        : "";
+    if (/介绍|摘要/.test(x.reading.format)) return x.reading.format;
+    if (x.body.length < 260) return "";
+    const text = x.translation || x.body;
+    const minutes = Math.ceil(
+      (text.match(/[\u3400-\u9fff]/g)?.length || 0) / 400 +
+        (text.match(/[a-z]+/gi)?.length || 0) / 220,
+    );
+    return [x.translation && "中英对照", minutes && "约 " + minutes + " 分钟"]
+      .filter(Boolean)
+      .join(" · ");
+  }, [x]);
   return (
     <div className="meta">
       {x.source && <span>{x.source}</span>}
       {x.date && <time>{dateText(x.date)}</time>}
       {x.english && <span>{x.english}</span>}
+      {detail && <span>{detail}</span>}
     </div>
   );
 }
@@ -240,7 +257,7 @@ export function FeedMenu({ x }) {
   );
 }
 export function Row({ x }) {
-  const cover = useCover(x);
+  const cover = useCover(x, true);
   const { go, lib, page } = useApp();
   return (
     <article

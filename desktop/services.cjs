@@ -22,6 +22,7 @@ function services({
   configs,
   folder,
   today,
+  recommend,
 }) {
   const vault = createVault(store);
   let vaultTimer,
@@ -122,8 +123,14 @@ function services({
           });
         return ai.request(c, safeStorage, messages, signal, onDelta);
       };
-      if (arg.mode === "digest")
-        return await require("./digest.cjs").digest(store.snapshot(), complete);
+      if (arg.mode === "digest") {
+        // Consult local reading status without sending cached full text to AI.
+        return await require("./digest.cjs").digest(
+          store.snapshot(),
+          complete,
+          recommend,
+        );
+      }
       if (arg.mode === "subject") {
         const before = store.snapshot();
         const data = await subject(arg, before, complete, c?.model);
