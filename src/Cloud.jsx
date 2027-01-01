@@ -59,7 +59,7 @@ export function Cloud() {
     if (r)
       notice(
         (r.conflicts
-          ? "发生冲突，已保留 " + r.conflicts + " 份副本"
+          ? "有 " + r.conflicts + " 处冲突，已保留编辑内容"
           : "已同步") +
           (r.delivered ? " · 收到 " + r.delivered + " 份供稿" : "") +
           (r.errors.length ? " · " + r.errors[0] : ""),

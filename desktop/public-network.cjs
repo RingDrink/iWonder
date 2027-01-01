@@ -1,0 +1,78 @@
+const { isIP, BlockList } = require("node:net"),
+  https = require("node:https"),
+  dns = require("node:dns/promises");
+const special = new BlockList();
+for (const [address, bits] of [
+  ["2001::", 23],
+  ["2001:db8::", 32],
+  ["2002::", 16],
+  ["3fff::", 20],
+])
+  special.addSubnet(address, bits, "ipv6");
+function target(input) {
+  const u = new URL(input);
+  if (
+    u.protocol !== "https:" ||
+    u.username ||
+    u.password ||
+    u.port ||
+    u.href.length > 2048 ||
+    isIP(u.hostname) ||
+    !u.hostname.includes(".") ||
+    /\.(local|localhost|internal|home|lan)\.?$/i.test(u.hostname)
+  )
+    throw Error("非公开新闻地址");
+  return u;
+}
+function safeAddress(ip, host) {
+  if (isIP(ip) === 6)
+    return (
+      /^[23][a-f0-9]{3}:/i.test(ip) &&
+      !ip.includes("%") &&
+      !special.check(ip, "ipv6")
+    );
+  if (isIP(ip) !== 4) return false;
+  const [a, b, c] = ip.split(".").map(Number);
+  // Some Mac network extensions map public hostnames into the benchmark range.
+  // Accept these only for known publishers, with normal TLS hostname checks.
+  if (a === 198 && (b === 18 || b === 19))
+    return /(^|\.)(blog\.google|googleapis\.com|techcrunch\.com|zaobao\.com(\.sg)?|zbstatic5\.com|bbc\.com|bbci\.co\.uk|ithome\.com|gcores\.com|gamesindustry\.biz|gnwcdn\.com|openai\.com|the-decoder\.com|anthropic\.com|claude\.com|ctfassets\.net|gcores\.com\.cn|wordpress\.com|theverge\.com|github\.com|githubassets\.com)$/i.test(
+      host,
+    );
+  return !(
+    [0, 10, 127].includes(a) ||
+    a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && (b === 168 || b === 0 || (b === 88 && c === 99))) ||
+    (a === 198 && b === 51 && c === 100) ||
+    (a === 203 && b === 0 && c === 113)
+  );
+}
+async function publicResponse(u, signal, accept) {
+  const answers = await dns.lookup(u.hostname, { all: true });
+  signal.throwIfAborted();
+  const selected =
+    answers.find((x) => x.family === 4 && safeAddress(x.address, u.hostname)) ||
+    answers.find((x) => safeAddress(x.address, u.hostname));
+  if (!selected) throw Error("不支持的网络地址");
+  // Pin the checked address while keeping the hostname for TLS verification.
+  const { address, family } = selected;
+  return new Promise((resolve, reject) =>
+    https
+      .get(
+        u,
+        {
+          agent: false,
+          signal,
+          family,
+          lookup: (_h, _o, cb) => cb(null, address, family),
+          headers: { Accept: accept, "Accept-Encoding": "identity" },
+        },
+        resolve,
+      )
+      .on("error", reject),
+  );
+}
+module.exports = { target, safeAddress, publicResponse };

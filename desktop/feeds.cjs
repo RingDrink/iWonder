@@ -129,32 +129,4 @@ function parseFeed(
     throw Error("未找到含标题、HTTPS 原文链接和日期的 RSS / Atom 条目");
   return items.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30);
 }
-async function fetchFeed({ url, topic }, existing) {
-  url = feedUrl(url);
-  const response = await fetch(url, {
-    redirect: "manual",
-    signal: AbortSignal.timeout(15000),
-    headers: {
-      Accept:
-        "application/rss+xml, application/atom+xml, application/xml, text/xml",
-    },
-  }).catch(() => {
-    throw Error("订阅源连接失败，请检查网络和地址");
-  });
-  if (!response.ok)
-    throw Error("订阅源返回 " + response.status + "，请使用最终订阅地址");
-  const chunks = [];
-  let n = 0;
-  for await (const chunk of response.body) {
-    n += chunk.length;
-    if (n > 3000000) throw Error("订阅文件超过 3 MB");
-    chunks.push(chunk);
-  }
-  return parseFeed(
-    Buffer.concat(chunks).toString("utf8"),
-    url,
-    topic,
-    existing,
-  );
-}
-module.exports = { parseFeed, fetchFeed, feedUrl, canonical };
+module.exports = { parseFeed, feedUrl, canonical };

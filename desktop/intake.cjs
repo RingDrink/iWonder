@@ -13,8 +13,8 @@ function daily(library) {
 }
 function ingest(store, grant, data) {
   const batch = validate(bundle, data);
-  if (grant.trusted !== false)
-    return store.put(batch, grant.id, grant.update !== false);
+  if (grant.trusted === true)
+    return store.put(batch, grant.id, grant.update === true);
   const queue = store.get("queue") || [];
   if (queue.length >= 40) throw Error("收件箱中的待审内容过多，请先处理");
   const same = queue.find(
@@ -28,7 +28,7 @@ function ingest(store, grant, data) {
         owner: grant.id,
         name: grant.name,
         time: Date.now(),
-        allowUpdate: grant.update !== false,
+        allowUpdate: grant.update === true,
         data: batch,
       },
       ...queue,

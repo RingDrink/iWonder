@@ -85,3 +85,28 @@ test("ChatGPT effort is optional, validated and remembered per model", () => {
   actions.chooseEffort({ model: "first", effort: "" });
   assert.equal(selected(), undefined);
 });
+
+test(
+  "Mac GUI launches a CLI wrapper with the same Homebrew search path",
+  { skip: process.platform !== "darwin" },
+  async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "iw-gui-"));
+    const prev = process.env.PATH;
+    t.after(() => {
+      process.env.PATH = prev;
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+    process.env.PATH = dir + ":/usr/bin:/bin";
+    fs.writeFileSync(
+      path.join(dir, "codex"),
+      '#!/bin/sh\nprintf "%s" "$PATH" > "$0.path"\nexit 2\n',
+      { mode: 0o755 },
+    );
+    await assert.rejects(chatgpt({ mode: "status" }), /Codex 已退出/);
+    const childPath = fs
+      .readFileSync(path.join(dir, "codex.path"), "utf8")
+      .split(":");
+    for (const bin of ["/usr/local/bin", "/opt/homebrew/bin"])
+      assert(childPath.includes(bin));
+  },
+);

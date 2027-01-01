@@ -3,7 +3,7 @@ const fs = require("node:fs"),
   os = require("node:os");
 const { spawn } = require("node:child_process");
 const { createInterface } = require("node:readline");
-function executable() {
+function searchPath() {
   const win = process.platform === "win32";
   const dirs = [
     ...(process.env.PATH || "").split(path.delimiter),
@@ -17,7 +17,11 @@ function executable() {
           path.join(os.homedir(), "Applications/Codex.app/Contents/Resources"),
         ]),
   ];
-  for (const dir of dirs.filter((d) => path.isAbsolute(d))) {
+  return [...new Set(dirs.filter((d) => path.isAbsolute(d)))];
+}
+function executable() {
+  const win = process.platform === "win32";
+  for (const dir of searchPath()) {
     const file = path.join(dir, win ? "codex.exe" : "codex");
     if (fs.existsSync(file)) return file;
     const bin = path.join(
@@ -109,7 +113,15 @@ function chatgpt({
       "-c",
       "features.memories=false",
     ],
-    { cwd, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
+    {
+      cwd,
+      env:
+        process.platform === "darwin"
+          ? { ...process.env, PATH: searchPath().join(path.delimiter) }
+          : process.env,
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"],
+    },
   );
   return new Promise((resolve, reject) => {
     let finished = false,

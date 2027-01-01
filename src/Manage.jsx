@@ -222,7 +222,7 @@ export function ImportPreview({ data, close, accept }) {
           将用备份中的 {data.count} 条内容和个人书架替换本机资料。
           {mobile
             ? "请先导出当前备份，恢复会断开空间。"
-            : "恢复前会在应用数据目录保留一份 JSON 副本。将断开同步和资料库，撤销本机 Agent 授权，模型设置保留。"}
+            : "恢复前会在应用数据目录保存一份明文 before-restore.json，替换上一次自动副本。将断开同步和资料库，撤销本机 Agent 授权，模型设置保留。"}
         </p>
       ) : (
         <>
@@ -642,7 +642,7 @@ function Agents() {
                 {g.name}
                 <small>
                   {g.read ? "可读内容并写入" : "仅写入"} ·{" "}
-                  {g.trusted === false ? "先审核" : "自动收录"} ·{" "}
+                  {g.trusted !== true ? "先审核" : "自动收录"} ·{" "}
                   {g.update === false ? "仅新增" : "可更新自己的供稿"}
                 </small>
               </div>
@@ -663,7 +663,8 @@ function Agents() {
         <p className="muted">
           选择一个已同步的专用文件夹。外部 Agent 可在电脑关机时把 JSON 或
           Markdown
-          存到同一云盘。默认在收件箱确认导入，也可授权信任的专用目录自动收录。
+          存到同一云盘。默认在收件箱确认导入，也可授权信任的专用目录自动收录。Markdown
+          仅供自己阅读，不向 Agent 开放。
         </p>
         {state.folder && (
           <>

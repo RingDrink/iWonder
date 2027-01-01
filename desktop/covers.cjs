@@ -1,67 +1,14 @@
 const fs = require("node:fs/promises"),
   path = require("node:path"),
-  https = require("node:https"),
-  dns = require("node:dns/promises"),
-  { isIP } = require("node:net"),
   { createHash } = require("node:crypto"),
   { decode } = require("he");
-function target(input) {
-  const u = new URL(input);
-  if (
-    u.protocol !== "https:" ||
-    u.username ||
-    u.password ||
-    u.port ||
-    u.href.length > 2048 ||
-    isIP(u.hostname) ||
-    !u.hostname.includes(".") ||
-    /\.(local|localhost|internal|home|lan)\.?$/i.test(u.hostname)
-  )
-    throw Error("非公开新闻地址");
-  return u;
-}
-function safeAddress(ip, host) {
-  if (isIP(ip) !== 4) return false;
-  const [a, b, c] = ip.split(".").map(Number);
-  // Some Mac network extensions map public hostnames into the benchmark range.
-  // Accept these only for known publishers, with normal TLS hostname checks.
-  if (a === 198 && (b === 18 || b === 19))
-    return /(^|\.)(blog\.google|googleapis\.com|techcrunch\.com|zaobao\.com(\.sg)?|zbstatic5\.com|bbc\.com|bbci\.co\.uk|ithome\.com|gcores\.com|gamesindustry\.biz|gnwcdn\.com|openai\.com|the-decoder\.com|anthropic\.com|claude\.com|ctfassets\.net|gcores\.com\.cn|wordpress\.com|theverge\.com|github\.com|githubassets\.com)$/i.test(
-      host,
-    );
-  return !(
-    [0, 10, 127].includes(a) ||
-    a >= 224 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && (b === 168 || b === 0 || (b === 88 && c === 99))) ||
-    (a === 198 && b === 51 && c === 100) ||
-    (a === 203 && b === 0 && c === 113)
-  );
-}
+const { target, safeAddress, publicResponse } = require("./public-network.cjs");
 async function get(input, kind, signal, hops = 0) {
   const u = target(input);
-  const { address } = await dns.lookup(u.hostname, { family: 4 });
-  if (!safeAddress(address, u.hostname)) throw Error("不支持的网络地址");
-  const res = await new Promise((resolve, reject) =>
-    https
-      .get(
-        u,
-        {
-          agent: false,
-          signal,
-          family: 4,
-          lookup: (_h, _o, cb) => cb(null, address, 4),
-          headers: {
-            Accept:
-              kind === "html" ? "text/html" : "image/jpeg,image/png,image/webp",
-            "Accept-Encoding": "identity",
-          },
-        },
-        resolve,
-      )
-      .on("error", reject),
+  const res = await publicResponse(
+    u,
+    signal,
+    kind === "html" ? "text/html" : "image/jpeg,image/png,image/webp",
   );
   const type = res.headers["content-type"] || "";
   if (

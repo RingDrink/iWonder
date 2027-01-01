@@ -131,7 +131,7 @@ else {
       "",
     );
     if (/\.md$/i.test(file))
-      return preview(markdown(raw, path.basename(file, ".md"), today()), {
+      return preview(markdown(raw, path.parse(file).name, today()), {
         owner: "private",
       });
     let parsed;
@@ -179,7 +179,10 @@ else {
         () => store.get("fetchCovers") === true && publicNews.has(url),
       ),
     fetchCovers: (enabled) => store.set("fetchCovers", enabled === true),
-    autoTerms: (enabled) => store.set("autoTerms", enabled === true),
+    autoTerms: (enabled) => {
+      if (enabled !== true) svc.stopTerms();
+      store.set("autoTerms", enabled === true);
+    },
     startPublisher,
     setLocalAutoCollect: (enabled) => api.setLocalAutoCollect(enabled),
     introducePublisher: async () => {
@@ -192,7 +195,8 @@ else {
       );
     },
     state,
-    feed: async (spec) => require("./feeds.cjs").fetchFeed(spec, store.rows()),
+    feed: async (spec) =>
+      require("./fetch-feed.cjs").fetchFeed(spec, store.rows()),
     select: (items) => preview({ version: 1, items }, { owner: "rss" }),
 
     external: async (url) => {
@@ -216,7 +220,7 @@ else {
     remove: (id) => {
       const m = configs();
       delete m[id];
-      if (id === "codex") store.set("autoTerms", false);
+      if (id === "codex") actions.autoTerms(false);
       store.set("models", m);
       if (store.get("active") === id)
         store.set("active", Object.keys(m)[0] || null);
@@ -259,15 +263,21 @@ else {
             .next,
         );
       } else if (pending.backup) {
+        if (account.isSyncing())
+          throw Error("正在同步，请在同步结束后恢复备份");
         const before = JSON.stringify({
           format: "iwonder-1",
           ...store.snapshot(),
         });
-        const file = path.join(
-          app.getPath("userData"),
-          "before-restore-" + Date.now() + ".json",
-        );
-        fs.writeFileSync(file, before, { flag: "wx", mode: 0o600 });
+        const file = path.join(app.getPath("userData"), "before-restore.json");
+        const temp = file + "." + require("node:crypto").randomUUID();
+        try {
+          fs.writeFileSync(temp, before, { flag: "wx", mode: 0o600 });
+          fs.renameSync(temp, file);
+        } finally {
+          fs.rmSync(temp, { force: true });
+        }
+        svc.actions.cancel();
         svc.stopWatching();
         if (publisher && store.get("localPublisher")) stopPublisher();
         store.restore(pending.backup);

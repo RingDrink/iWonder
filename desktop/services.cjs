@@ -6,7 +6,7 @@ const { chatgpt, selectedEffort } = require("./chatgpt.cjs"),
   ai = require("./provider.cjs"),
   { collect, isStructured } = require("./collect.cjs");
 const { createVault } = require("./vault.cjs"),
-  { fetchFeed } = require("./feeds.cjs"),
+  { fetchFeed } = require("./fetch-feed.cjs"),
   { markdown } = require("./core.cjs"),
   { daily, ingest, reviewList } = require("./intake.cjs");
 function services({
@@ -97,6 +97,11 @@ function services({
   async function run(arg) {
     if (controller) throw Error("已有请求在进行");
     controller = new AbortController();
+    if (termController) {
+      for (const [id, owner] of interrupted || [])
+        if (!pendingTerms.has(id)) pendingTerms.set(id, owner);
+      termController.abort();
+    }
     try {
       const l = store.get("library");
       const pick = l.prefs?.models?.[arg.mode];
@@ -163,6 +168,7 @@ function services({
       return answer;
     } finally {
       controller = null;
+      void drainTerms();
     }
   }
   // Keep a finite sweep across ticks so new names cannot displace pending
@@ -199,12 +205,17 @@ function services({
         const raw = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "");
         const digest = hash(raw);
         if (prev[name] === digest) continue;
-        const data = /\.md$/i.test(name)
-          ? markdown(raw, path.basename(file, ".md"), today())
+        const isMarkdown = /\.md$/i.test(name);
+        const data = isMarkdown
+          ? markdown(raw, path.parse(file).name, today())
           : JSON.parse(raw);
         const result = ingest(
           store,
-          { id: "folder-" + hash(root).slice(0, 32), trusted: true },
+          {
+            id: isMarkdown ? "private" : "folder-" + hash(root).slice(0, 32),
+            trusted: true,
+            update: !isMarkdown,
+          },
           data,
         );
         prev[name] = digest;
@@ -316,56 +327,76 @@ function services({
   }
   // Only accepted public submissions may enter background processing.
   const pendingTerms = new Map();
-  let processing = false;
-  async function addTerms(ids, owner) {
+  let termController, interrupted;
+  function stopTerms() {
+    interrupted = null;
+    pendingTerms.clear();
+    termController?.abort();
+  }
+  function addTerms(ids, owner) {
     if (!store.get("autoTerms") || !codex()) return;
     for (const id of ids) pendingTerms.set(id, owner);
-    if (processing) return;
-    processing = true;
+    return drainTerms();
+  }
+  async function drainTerms() {
+    if (controller || termController || !pendingTerms.size) return;
+    const job = new AbortController();
+    termController = job;
     try {
       const { cards, requestTerms } = require("./glossary.cjs");
-      while (pendingTerms.size && store.get("autoTerms") && codex()) {
+      while (
+        pendingTerms.size &&
+        !job.signal.aborted &&
+        store.get("autoTerms") &&
+        codex()
+      ) {
         const rows = store.publicRows();
+        const batch = new Map([...pendingTerms].slice(0, 52));
         const news = rows.filter(
           (x) =>
             x.kind === "event" &&
-            pendingTerms.has(x.id) &&
-            store.owner(x.id) === pendingTerms.get(x.id),
+            batch.has(x.id) &&
+            store.owner(x.id) === batch.get(x.id),
         );
-        pendingTerms.clear();
+        for (const id of batch.keys()) pendingTerms.delete(id);
+        if (!news.length) continue;
+        interrupted = batch;
         const c = codex();
-        for (let i = 0; i < news.length; i += 52) {
-          if (!store.get("autoTerms") || !codex()) break;
-          const part = news.slice(i, i + 52);
-          try {
-            const answer = await chatgpt({
-              model: c.model,
-              effort: selectedEffort(c),
-              messages: requestTerms(part, rows),
-            });
-            if (!store.get("autoTerms") || !codex()) break;
-            const current = store.publicRows();
-            const items = cards(answer, part, current, c.model);
-            if (items.length) {
-              store.put({ version: 1, items }, "auto-terms", false);
-              rows.push(...items);
-              refresh("已补充 " + items.length + " 个概念");
-            }
-          } catch (e) {
-            refresh("新闻已收录，概念补充失败：" + e.message);
+        try {
+          const answer = await chatgpt({
+            model: c.model,
+            effort: selectedEffort(c),
+            messages: requestTerms(news, rows),
+            signal: job.signal,
+          });
+          if (job.signal.aborted || !store.get("autoTerms") || !codex()) break;
+          const items = cards(answer, news, store.publicRows(), c.model);
+          if (items.length) {
+            store.put({ version: 1, items }, "auto-terms", false);
+            refresh("已补充 " + items.length + " 个概念");
           }
+        } catch (e) {
+          if (!job.signal.aborted)
+            refresh("新闻已收录，概念补充失败：" + e.message);
         }
       }
     } catch (e) {
-      refresh("新闻已收录，概念补充失败：" + e.message);
+      if (!job.signal.aborted)
+        refresh("新闻已收录，概念补充失败：" + e.message);
     } finally {
-      processing = false;
+      interrupted = null;
+      termController = null;
+      if (job.signal.aborted && !controller && pendingTerms.size)
+        void drainTerms();
     }
   }
   const actions = {
     save,
     run,
-    cancel: () => controller?.abort(),
+    cancel: () => {
+      controller?.abort();
+      stopTerms();
+    },
     connect,
     listModels: async (id) => {
       if (id !== "codex") return ai.list(configs()[id], safeStorage);
@@ -508,6 +539,7 @@ function services({
   return {
     actions,
     addTerms,
+    stopTerms,
     expose,
     flushVault,
     autoFolder,

@@ -162,6 +162,21 @@ async function test() {
     );
     await click("关闭");
     await context.setOffline(false);
+    await nav("inbox");
+    const input = "# 同步 Markdown 测试\n同一份文稿";
+    const expected = require("../desktop/core.cjs").markdown(input, "shared")
+      .items[0];
+    const chooser = p.waitForEvent("filechooser");
+    await click("导入文件");
+    await (
+      await chooser
+    ).setFiles({
+      name: "shared.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from(input),
+    });
+    await click("确认收录");
+    await p.locator("dialog").waitFor({ state: "hidden" });
     if (process.env.IW_CLOUD_TEST === "1") {
       const { launch } = require("./launch.cjs");
       const other = await launch(undefined, process.argv[2]);
@@ -230,6 +245,9 @@ async function test() {
           ),
         );
         assert.equal(state.library.words[0].word, "interest");
+        const imported = state.items.find((x) => x.id === expected.id);
+        assert.equal(imported?.kind, expected.kind);
+        assert.equal(imported.body, expected.body);
         await call("save", {
           notes: [
             { id: "desk", time: 42, text: "在电脑接着写" },

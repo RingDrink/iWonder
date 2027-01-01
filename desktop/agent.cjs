@@ -101,7 +101,7 @@ function agent(store, refresh, port = 0, onAdded) {
           resolve();
         });
       }),
-    grant: (name, read, trusted = true, update = true) => {
+    grant: (name, read, trusted = false, update = false) => {
       if (!name.trim() || name.length > 60) throw Error("请填写有效名称");
       const token = randomBytes(32).toString("base64url");
       store.set("grants", [

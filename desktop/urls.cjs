@@ -7,11 +7,14 @@ function feedUrl(input) {
   }
   if (
     url.protocol !== "https:" ||
+    !url.hostname.includes(".") ||
+    /^([0-9]+\.){3}[0-9]+$/.test(url.hostname) ||
+    /\.(local|localhost|internal|home|lan)\.?$/i.test(url.hostname) ||
     url.username ||
     url.password ||
     url.href.length > 2048
   )
-    throw Error("请输入不含账号凭据的 HTTPS 订阅地址");
+    throw Error("请使用不含账号凭据的公开 HTTPS 域名");
   return url.href;
 }
 function canonical(input) {

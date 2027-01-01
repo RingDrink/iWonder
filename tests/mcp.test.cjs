@@ -11,7 +11,7 @@ test("MCP stdio initialization, publication, lookup and revocation", async (t) =
   const db = openStore(":memory:", require("../desktop/seed.json"));
   const api = agent(db, () => {});
   await api.start();
-  const token = api.grant("fixture", true);
+  const token = api.grant("fixture", true, true, true);
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [process.env.IW_MCP_PATH || require.resolve("../scripts/mcp.cjs")],
