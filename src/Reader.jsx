@@ -1,3 +1,4 @@
+import { useCover } from "./covers";
 import React, { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -27,7 +28,6 @@ import {
   Modal,
   NoteList,
   Segments,
-  art,
   dateText,
 } from "./shared";
 import { offline, mobile } from "./portable";
@@ -243,6 +243,7 @@ function locateQuote(el, text) {
   return r;
 }
 export function Reader({ x }) {
+  const cover = useCover(x);
   const context = useApp();
   const {
     lib,
@@ -517,18 +518,12 @@ export function Reader({ x }) {
               {markText({ text: x.summary, x, used }, context)}
             </p>
           )}
-        {event &&
-          ["bell", "m87", "rates", "ligo", "protein"].includes(x.id) && (
-            <figure>
-              <img
-                width="800"
-                height="520"
-                src={art(x)}
-                alt={x.title + " · 示意图"}
-              />
-              <figcaption>iWonder 原创示意图</figcaption>
-            </figure>
-          )}
+        {cover && (
+          <figure>
+            <img width="800" height="520" src={cover.src} alt={cover.label} />
+            <figcaption>{cover.label}</figcaption>
+          </figure>
+        )}
         {(x.source === "Obsidian" ||
           x.source === "我的笔记" ||
           x.source === "Markdown 导入") &&

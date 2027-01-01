@@ -1,3 +1,4 @@
+import { useCover } from "./covers";
 import React from "react";
 import {
   ArrowUpRight,
@@ -26,7 +27,6 @@ import {
   NoteList,
   Find,
   Empty,
-  art,
   Icon,
 } from "./shared";
 const illustrations = {
@@ -75,6 +75,7 @@ export function Discover() {
           : x.topics.includes(filter)),
   );
   const [lead, ...rest] = shown;
+  const cover = useCover(lead);
   const archive = lead?.id === "m87";
   const news = events.filter((x) => x.date === today).length;
   const sorts = [
@@ -161,15 +162,11 @@ export function Discover() {
                 )
                   go(lead.id);
               }}
-              className={
-                "lead " +
-                (["bell", "m87", "rates", "protein", "ligo"].includes(lead.id)
-                  ? ""
-                  : "plainLead")
-              }
+              className={"lead " + (cover ? "" : "plainLead")}
               style={{
-                "--image":
-                  'url("' + new URL(art(lead), document.baseURI).href + '")',
+                "--image": cover
+                  ? 'url("' + new URL(cover.src, document.baseURI).href + '")'
+                  : "none",
               }}
             >
               <div className="leadText">
