@@ -387,7 +387,12 @@ function Models() {
                   )}
                 </select>
               )}
-              <Effort model={m} disabled={!!pending || !!busy} />
+              {m.id === "codex" && m.efforts?.length > 0 && (
+                <label className="actions">
+                  推理强度
+                  <Effort model={m} disabled={!!pending || !!busy} />
+                </label>
+              )}
               <button
                 className="link"
                 disabled={!!pending}

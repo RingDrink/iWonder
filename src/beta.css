@@ -416,6 +416,9 @@ select {
 .setting select {
   max-width: 60%;
 }
+.modelLine label.actions select {
+  max-width: none;
+}
 .setting small,
 .setting b {
   overflow-wrap: anywhere;
