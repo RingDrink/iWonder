@@ -94,11 +94,11 @@ function App() {
     setMessage(text);
     timer.current = setTimeout(() => setMessage(""), 2800);
   }
-  async function invoke(name, arg) {
+  async function invoke(name, arg, onError = notice) {
     try {
       return await api.call(name, arg);
     } catch (e) {
-      notice(e.message);
+      onError(e.message);
       return null;
     }
   }
