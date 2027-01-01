@@ -15,6 +15,7 @@ const {
 } = require("./schema.cjs");
 const {
   scope,
+  syncedOwner,
   restoredOwners,
   expiredItems,
   cleanedLibrary,
@@ -139,6 +140,10 @@ function openStore(path, seed) {
       return result;
     });
   }
+  // Older trusted-folder imports used a folder grant even for personal Markdown.
+  db.exec(
+    "UPDATE entry SET owner='private' WHERE owner LIKE 'folder-%' AND id LIKE 'md-%' AND json_extract(data,'$.source')='Markdown 导入'",
+  );
   const fresh = !get("library");
   if (fresh)
     tx(() => {
@@ -239,6 +244,8 @@ function openStore(path, seed) {
       set("vaultHistory", {});
       set("queue", []);
       set("trustedFolder", false);
+      set("fetchCovers", false);
+      set("autoTerms", false);
       set("sync", null);
       set("cloud", null);
       set("syncBase", null);
@@ -272,13 +279,7 @@ function openStore(path, seed) {
         if (original && JSON.stringify(original) === JSON.stringify(x))
           continue;
         if (original) versions.push({ item: original, time: Date.now() });
-        const owner = owners[x.id];
-        const accepted =
-          owner === "seed" ||
-          owner === "rss" ||
-          /^remote-[a-f0-9]{32}$/.test(owner)
-            ? owner
-            : "private";
+        const accepted = syncedOwner(owners[x.id]);
         insert([x], accepted, accepted === "seed" ? 0 : stamp);
       }
       if (versions.length)
@@ -334,33 +335,12 @@ function markdown(
   filename,
   date = new Date().toISOString().slice(0, 10),
 ) {
-  const [head, ...rest] = text.trim().split(/\r?\n/);
-  const body = head.startsWith("# ")
-    ? rest.join("\n").trim() || head.slice(2).trim()
-    : text.trim();
-  const title = (
-    head.startsWith("# ") ? head.slice(2).trim() || filename : filename
-  ).slice(0, 120);
-  return {
-    version: 1,
-    items: [
-      {
-        kind: "event",
-        id:
-          "md-" +
-          createHash("sha256")
-            .update(title + "\n" + body)
-            .digest("hex")
-            .slice(0, 24),
-        date,
-        title,
-        body,
-        summary: body.split("\n")[0].slice(0, 130),
-        topics: ["随手读"],
-        source: "Markdown 导入",
-      },
-    ],
-  };
+  const { parseMarkdown, markdownKey } = require("./markdown.cjs");
+  const item = parseMarkdown(text, filename, date);
+  const id =
+    "md-" +
+    createHash("sha256").update(markdownKey(item)).digest("hex").slice(0, 24);
+  return { version: 1, items: [{ ...item, id }] };
 }
 module.exports = {
   mergeProgress,

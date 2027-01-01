@@ -43,6 +43,7 @@ async function run() {
     }, inbox);
     await p.locator("nav .settings").click();
     await click("Agent");
+    await p.locator("summary").filter({ hasText: "文件夹投递" }).click();
     await click("选择目录");
     await p.getByText(inbox, { exact: true }).waitFor();
   } finally {
@@ -85,6 +86,7 @@ async function run() {
     }, trusted);
     await page.locator("nav .settings").click();
     await page.getByRole("button", { name: "Agent", exact: true }).click();
+    await page.locator("summary").filter({ hasText: "文件夹投递" }).click();
     await page.getByRole("button", { name: "选择目录", exact: true }).click();
     await page.getByText(trusted, { exact: true }).waitFor();
     await page.getByLabel(/信任目录并自动收录/).click();

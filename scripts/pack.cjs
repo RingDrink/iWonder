@@ -11,6 +11,8 @@ async function build() {
     "node_modules/zod",
     "node_modules/yaml",
     "node_modules/he",
+    "node_modules/parse5",
+    "node_modules/entities",
     "node_modules/saxes",
     "node_modules/xmlchars",
   ]) {

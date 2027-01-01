@@ -26,7 +26,7 @@ func launch() error {
 	if err = os.Chdir(resources); err != nil {
 		return err
 	}
-	return syscall.Exec(runtime, []string{runtime, archive}, os.Environ())
+	return syscall.Exec(runtime, append([]string{runtime, archive}, os.Args[1:]...), os.Environ())
 }
 
 func main() {

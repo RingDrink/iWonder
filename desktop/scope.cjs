@@ -9,6 +9,20 @@ function dependencies(x) {
     x.origin,
   ].filter(Boolean);
 }
+// Remember where a synced item came from without granting local write access.
+function syncedOwner(owner, previous) {
+  if (previous) return previous;
+  if (
+    owner === "seed" ||
+    owner === "rss" ||
+    /^remote-[a-f0-9]{32}$/.test(owner)
+  )
+    return owner;
+  return typeof owner === "string" &&
+    /^(local-cli|auto-terms|folder-[a-f0-9]{32}|[a-f0-9-]{36})$/.test(owner)
+    ? "synced:" + owner
+    : "private";
+}
 function scope({ items, library: l = {}, owners = {} }, publicOnly = false) {
   const skip = new Set(),
     back = new Map();
@@ -26,7 +40,11 @@ function scope({ items, library: l = {}, owners = {} }, publicOnly = false) {
       isVault(x) ||
       x.localOnly ||
       owners[x.id] === "vault" ||
-      (publicOnly && owners[x.id] === "private")
+      (publicOnly &&
+        (owners[x.id] === "private" ||
+          owners[x.id]?.startsWith("synced:") ||
+          x.source === "Markdown 导入" ||
+          x.id.startsWith("md-")))
     )
       local(x.id);
     for (const id of dependencies(x)) edge(id, x.id);
@@ -114,6 +132,7 @@ function cleanedLibrary(l, expired) {
   };
 }
 module.exports = {
+  syncedOwner,
   isVault,
   scope,
   restoredOwners,

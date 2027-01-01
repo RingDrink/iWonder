@@ -1,24 +1,9 @@
 import React, { useState } from "react";
 import { RefreshCw, Plus, ArrowRight } from "lucide-react";
 import { useApp, Head, Back, Meta, Empty } from "./shared";
-const examples = [
-  ["Solidot", "https://www.solidot.org/index.rss", "科技"],
-  ["IT之家", "https://www.ithome.com/rss/", "科技"],
-  ["NASA", "https://www.nasa.gov/feed/", "宇宙探索"],
-  ["Quanta", "https://www.quantamagazine.org/feed/", "基础科学"],
-  ["Our World in Data", "https://ourworldindata.org/atom.xml", "数据观察"],
-  [
-    "美联储公告",
-    "https://www.federalreserve.gov/feeds/press_all.xml",
-    "经济学",
-  ],
-  [
-    "MIT Technology Review",
-    "https://www.technologyreview.com/feed/",
-    "科技前沿",
-  ],
-  ["Hacker News 精选", "https://hnrss.org/frontpage?points=200", "开发者"],
-];
+import urls from "../desktop/urls.cjs";
+import editorial from "../desktop/editorial.cjs";
+import examples from "../desktop/feed-presets.json";
 export function Feeds() {
   const { lib, patch, invoke, notice, select, byId, go, refresh } = useApp();
   const [url, setUrl] = useState(""),
@@ -30,17 +15,10 @@ export function Feeds() {
   function add() {
     let u;
     try {
-      u = new URL(url.trim());
-    } catch {
-      return notice("请检查订阅地址");
+      u = new URL(urls.feedUrl(url.trim()));
+    } catch (e) {
+      return notice(e.message);
     }
-    if (
-      u.protocol !== "https:" ||
-      u.username ||
-      u.password ||
-      u.href.length > 2048
-    )
-      return notice("请使用公开的 HTTPS 地址");
     if (feeds.some((f) => f.url === u.href))
       return notice("已经添加过这个来源");
     if (feeds.length >= 50) return notice("最多保存 50 个来源");
@@ -70,7 +48,9 @@ export function Feeds() {
     const items = new Map();
     for (const f of list) {
       const values = await invoke("feed", f);
-      for (const v of values || []) items.set(v.id, v);
+      for (const v of values || []) {
+        if (!editorial.programme(byId.get(v.id) || v)) items.set(v.id, v);
+      }
     }
     setRows([...items.values()].sort((a, b) => b.date.localeCompare(a.date)));
     setPending(false);
@@ -91,7 +71,7 @@ export function Feeds() {
       <p className="muted">
         添加公开 RSS 或 Atom
         地址。在发现页刷新可直接填充，下面可以逐条预览。每个来源最多预览 30
-        条，原文语言和发布时间以来源为准。
+        条，自动跳过音视频节目。仅有摘要的缓存可在搜索中查阅。
       </p>
       <label className="check setting">
         <input

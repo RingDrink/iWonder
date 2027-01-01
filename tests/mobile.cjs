@@ -85,6 +85,10 @@ async function test() {
     await click("收起提问");
     await click("英语精读");
     await p.locator(".lead h2 button").tap();
+    await p.locator(".prose .translated").first().waitFor();
+    assert.equal(await p.locator(".prose .translated").count(), 3);
+    await click("正文");
+    assert.equal(await p.locator(".prose .translated").count(), 0);
     await click("对照");
     await shot("english");
     await p
@@ -162,7 +166,25 @@ async function test() {
     );
     await click("关闭");
     await context.setOffline(false);
-    if (process.env.IW_CLOUD_TEST === "1") {
+    await nav("inbox");
+    const input = "# 同步 Markdown 测试\n同一份文稿";
+    const expected = require("../desktop/core.cjs").markdown(input, "shared")
+      .items[0];
+    const chooser = p.waitForEvent("filechooser");
+    await click("导入文件");
+    await (
+      await chooser
+    ).setFiles({
+      name: "shared.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from(input),
+    });
+    await click("确认收录");
+    await p.locator("dialog").waitFor({ state: "hidden" });
+    if (
+      process.env.IW_CLOUD_TEST === "1" &&
+      !process.argv.includes("--headless-only")
+    ) {
       const { launch } = require("./launch.cjs");
       const other = await launch(undefined, process.argv[2]);
       try {
@@ -230,6 +252,9 @@ async function test() {
           ),
         );
         assert.equal(state.library.words[0].word, "interest");
+        const imported = state.items.find((x) => x.id === expected.id);
+        assert.equal(imported?.kind, expected.kind);
+        assert.equal(imported.body, expected.body);
         await call("save", {
           notes: [
             { id: "desk", time: 42, text: "在电脑接着写" },

@@ -20,6 +20,29 @@ import { useApp, Modal, Icon, Find, shortDate, Empty } from "./shared";
 import { Rich } from "./Reader";
 import protection from "../desktop/scope.cjs";
 import { mobile } from "./portable";
+export function Effort({ model, disabled }) {
+  const { change } = useApp();
+  if (model?.id !== "codex") return null;
+  if (!model.efforts?.length) return null;
+  return (
+    <select
+      aria-label="推理强度"
+      title="推理强度（Effort）· 按模型保存"
+      disabled={disabled}
+      value={model.effort || ""}
+      onChange={(e) =>
+        change("chooseEffort", { model: model.model, effort: e.target.value })
+      }
+    >
+      <option value="">默认强度</option>
+      {model.efforts.map((level) => (
+        <option key={level} value={level}>
+          {level}
+        </option>
+      ))}
+    </select>
+  );
+}
 export function Connect({ onDone }) {
   const { invoke, refresh, notice } = useApp();
   const [pending, setPending] = useState(false);
@@ -680,6 +703,7 @@ export function Chat({ chat, close }) {
                       )}
                   </select>
                 )}
+                <Effort model={model} disabled={working} />
               </div>
               {working ? (
                 <Icon

@@ -1,3 +1,4 @@
+import { useCover } from "./covers";
 import React from "react";
 import {
   ArrowUpRight,
@@ -26,7 +27,6 @@ import {
   NoteList,
   Find,
   Empty,
-  art,
   Icon,
 } from "./shared";
 const illustrations = {
@@ -75,13 +75,14 @@ export function Discover() {
           : x.topics.includes(filter)),
   );
   const [lead, ...rest] = shown;
+  const cover = useCover(lead);
   const archive = lead?.id === "m87";
   const news = events.filter((x) => x.date === today).length;
   const sorts = [
     ...lib.interests.filter((t) => events.some((e) => e.topics.includes(t))),
     ...topics.filter(
       (t) =>
-        !lib.interests.includes(t) && events.some((e) => e.topics.includes(t)),
+        !lib.interests.includes(t) && events.some((e) => e.topics[0] === t),
     ),
   ];
   return (
@@ -161,15 +162,11 @@ export function Discover() {
                 )
                   go(lead.id);
               }}
-              className={
-                "lead " +
-                (["bell", "m87", "rates", "protein", "ligo"].includes(lead.id)
-                  ? ""
-                  : "plainLead")
-              }
+              className={"lead " + (cover ? "" : "plainLead")}
               style={{
-                "--image":
-                  'url("' + new URL(art(lead), document.baseURI).href + '")',
+                "--image": cover
+                  ? 'url("' + new URL(cover.src, document.baseURI).href + '")'
+                  : "none",
               }}
             >
               <div className="leadText">
@@ -453,13 +450,19 @@ export function Topics() {
     </>
   );
 }
+function titleFirst(query) {
+  const match = (x) =>
+    x.title.toLowerCase().includes(query) ||
+    !!x.reading?.originalTitle?.toLowerCase().includes(query);
+  return (a, b) => Number(match(b)) - Number(match(a));
+}
 export function Library() {
   const { lib, byId, page, editNote, update, saveFile, go } = useApp();
   const tab = page.tab || "文章收藏",
     q = page.q || "",
     notes = tab === "笔记";
-  const includes = (text) =>
-    text.toLowerCase().includes(q.trim().toLowerCase());
+  const query = q.trim().toLowerCase();
+  const includes = (text) => text?.toLowerCase().includes(query);
   const items = (
     tab === "已收录"
       ? lib.kept || []
@@ -474,8 +477,15 @@ export function Library() {
         (tab === "阅读历史" ||
           tab === "已收录" ||
           (tab === "文章收藏" ? x.kind !== "concept" : x.kind === "concept")) &&
-        includes(x.title + x.summary + x.body),
+        [
+          x.title,
+          x.reading?.originalTitle,
+          x.summary,
+          x.body,
+          x.translation,
+        ].some(includes),
     );
+  if (query) items.sort(titleFirst(query));
   return (
     <>
       <Head title="书架">
@@ -555,10 +565,11 @@ export function SearchPage() {
       .toLowerCase()
       .includes(q),
   );
-  const matches = items
+  const matches = [...byId.values()]
     .filter((x) =>
       [
         x.title,
+        x.reading?.originalTitle,
         x.english,
         ...(x.aliases || []),
         x.summary,
@@ -569,11 +580,7 @@ export function SearchPage() {
         ...x.topics,
       ].some((t) => t?.toLowerCase().includes(q)),
     )
-    .sort(
-      (a, b) =>
-        Number(b.title.toLowerCase().includes(q)) -
-        Number(a.title.toLowerCase().includes(q)),
-    );
+    .sort(titleFirst(q));
   return (
     <>
       <Back />

@@ -1,7 +1,8 @@
 const { canonical } = require("./urls.cjs");
+const { recommendable } = require("./editorial.cjs");
 const { edition, validate } = require("./schema.cjs");
 const { scope } = require("./scope.cjs");
-function candidates(snapshot) {
+function candidates(snapshot, recommend = recommendable) {
   const { items, library } = snapshot;
   const hidden = new Set(library.hidden),
     muted = new Set(library.muted),
@@ -10,6 +11,7 @@ function candidates(snapshot) {
     .filter(
       (x) =>
         x.id.startsWith("feed-") &&
+        recommend(x) &&
         x.url &&
         !skip.has(x.id) &&
         !hidden.has(x.id) &&
@@ -18,8 +20,8 @@ function candidates(snapshot) {
     .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
     .slice(0, 60);
 }
-async function digest(snapshot, complete) {
-  const rows = candidates(snapshot);
+async function digest(snapshot, complete, recommend) {
+  const rows = candidates(snapshot, recommend);
   if (!rows.length) throw Error("暂无可精选的订阅，请先填充发现页");
   const input = JSON.stringify({
     interests: snapshot.library.interests,
@@ -49,6 +51,7 @@ async function digest(snapshot, complete) {
 }
 // Keep today's editorial order, but do not let an old edition bury new daily deliveries.
 function present(events, edition) {
+  events = events.filter(recommendable);
   const visible = new Map(events.map((x) => [x.id, x]));
   const latest = events.reduce(
     (day, x) => (x.date && x.date > day ? x.date : day),

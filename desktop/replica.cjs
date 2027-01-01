@@ -174,8 +174,22 @@ function reconcile(base, local, remote) {
       let chosen;
       if (same(left, right) || same(right, before)) chosen = left;
       else if (same(left, before)) chosen = right;
-      else if (!left || !right) chosen = left || right;
-      else {
+      else if (
+        mode === "items" &&
+        left &&
+        right &&
+        id.startsWith("md-") &&
+        left.source === "Markdown 导入" &&
+        same({ ...left, date: right.date }, right)
+      ) {
+        // Independently imported copies can differ only in the local import date.
+        chosen = right;
+      } else if (!left || !right) {
+        // Only a concurrent edit can reach this branch for a previously synced record.
+        if (before && ["notes", "chats", "words", "items"].includes(mode))
+          conflicts++;
+        chosen = left || right;
+      } else {
         chosen = right;
         if (["notes", "chats", "items", "inbox"].includes(mode)) {
           conflicts++;
@@ -314,7 +328,10 @@ function project(snapshot) {
     items: selected,
     library: lib,
     owners: Object.fromEntries(
-      selected.map((i) => [i.id, owners[i.id] || "private"]),
+      selected.map((i) => [
+        i.id,
+        owners[i.id]?.replace(/^synced:/, "") || "private",
+      ]),
     ),
     queue: queue.filter((q) => q.owner.startsWith("remote-")),
   };
@@ -610,7 +627,17 @@ function makeSync(adapter) {
   function toggle(auto) {
     adapter.setConfig({ ...config(), auto: !!auto });
   }
-  return { info, provision, sync, grant, revoke, status, disconnect, toggle };
+  return {
+    info,
+    provision,
+    sync,
+    grant,
+    revoke,
+    status,
+    disconnect,
+    toggle,
+    isSyncing: () => running,
+  };
 }
 module.exports = {
   makeSync,

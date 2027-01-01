@@ -67,16 +67,16 @@ function account({ store, safeStorage, refresh, notify, flushVault }) {
     if (!info()?.auto) return;
     try {
       const r = await sync();
-      if (r.changed || r.errors.length)
+      if (r.changed || r.conflicts || r.errors.length)
         refresh(
           r.conflicts
-            ? "出现不同版本，已保留副本"
+            ? "同步发生冲突，已保留编辑内容"
             : r.errors[0] || "已同步其他设备的内容",
         );
     } catch (e) {
       if (e.status === 401) refresh("设备授权已失效，请在同步设置中重新配对");
     }
   }
-  return { info, actions, background };
+  return { info, actions, background, isSyncing: cloud.isSyncing };
 }
 module.exports = { account };

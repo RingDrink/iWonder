@@ -17,7 +17,7 @@ export function Cloud() {
   const [mode, setMode] = useState("加入空间"),
     [busy, setBusy] = useState(""),
     [offer, setOffer] = useState(null);
-  const [agent, setAgent] = useState("Grok Bot"),
+  const [agent, setAgent] = useState(""),
     [trusted, trust] = useState(false),
     [update, allow] = useState(true);
   const [confirm, ask] = useState("");
@@ -59,7 +59,7 @@ export function Cloud() {
     if (r)
       notice(
         (r.conflicts
-          ? "发生冲突，已保留 " + r.conflicts + " 份副本"
+          ? "有 " + r.conflicts + " 处冲突，已保留编辑内容"
           : "已同步") +
           (r.delivered ? " · 收到 " + r.delivered + " 份供稿" : "") +
           (r.errors.length ? " · " + r.errors[0] : ""),
@@ -104,100 +104,107 @@ export function Cloud() {
   }
   return (
     <>
-      <h2>我的空间</h2>
+      <h2>{c ? "我的空间" : "跨设备同步"}</h2>
       {!c ? (
         <>
           <p className="muted">
-            纯本地使用无需登录。已有空间可从另一台设备生成一次性配对码。创建空间需使用已部署的
-            iWonder 同步服务。
+            在多台设备上同步阅读进度、文章和笔记。只在本机阅读或使用 Mac
+            供稿接口时，无需设置。
           </p>
-          <Segments
-            values={["加入空间", "创建空间"]}
-            value={mode}
-            change={setMode}
-          />
-          <label>
-            设备名称
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={60}
+          <section className="prefCard">
+            <Segments
+              values={["加入空间", "创建空间"]}
+              value={mode}
+              change={setMode}
             />
-          </label>
-          {mode === "加入空间" ? (
-            <>
-              <label>
-                配对码
-                <textarea
-                  autoComplete="off"
-                  value={invite}
-                  onChange={(e) => setInvite(e.target.value)}
-                  placeholder="在已连接的设备上打开「设置 → 同步 → 添加设备」"
-                />
-              </label>
-              <label className="qrPick">
-                读取二维码图片
-                <input type="file" accept="image/*" onChange={decode} />
-              </label>
-              {invite.trim() && (
-                <div className="hint">
-                  {destination ? (
-                    <>
-                      <b>目标服务 · {destination}</b>
-                      <p>
-                        仅使用自己设备上生成的配对码。空间成员可以读取同步后的个人内容。
-                      </p>
-                    </>
-                  ) : (
-                    <span className="error">配对码不完整</span>
-                  )}
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              <label>
-                服务地址
-                <input
-                  type="url"
-                  placeholder="https://…"
-                  value={host}
-                  onChange={(e) => setHost(e.target.value)}
-                />
-              </label>
-              <label>
-                创建口令
-                <input
-                  type="password"
-                  autoComplete="off"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                />
-              </label>
-            </>
-          )}
-          <p className="muted">
-            连接后加密同步文章、笔记、会话、生词、收件箱与阅读进度。Vault
-            原稿、API
-            密钥和本机授权留在设备上。关注专题和每日供稿规则会明文提供给获授权的
-            Agent。
-          </p>
-          {mobile && (
-            <small>
-              配对凭据保存在此设备的网站数据中。清理数据前请从另一台设备撤销。
-            </small>
-          )}
-          <button
-            className="primary"
-            disabled={
-              !!busy ||
-              !name.trim() ||
-              !(mode === "加入空间" ? destination : host && code)
-            }
-            onClick={pair}
-          >
-            {busy || "连接并同步"}
-          </button>
+            <p className="muted">
+              {mode === "加入空间"
+                ? "在已连接的设备上打开「设置 → 同步 → 添加设备」，获取配对码。"
+                : "创建空间需要已部署的 iWonder 同步服务，请向服务管理员获取地址和创建口令。"}
+            </p>
+            <label>
+              设备名称
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={60}
+              />
+            </label>
+            {mode === "加入空间" ? (
+              <>
+                <label>
+                  配对码
+                  <textarea
+                    autoComplete="off"
+                    value={invite}
+                    onChange={(e) => setInvite(e.target.value)}
+                    placeholder="粘贴一次性配对码"
+                  />
+                </label>
+                <label className="qrPick">
+                  读取二维码图片
+                  <input type="file" accept="image/*" onChange={decode} />
+                </label>
+                {invite.trim() && (
+                  <div className="hint">
+                    {destination ? (
+                      <>
+                        <b>目标服务 · {destination}</b>
+                        <p>
+                          仅使用自己设备上生成的配对码。空间成员可以读取同步后的个人内容。
+                        </p>
+                      </>
+                    ) : (
+                      <span className="error">配对码不完整</span>
+                    )}
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <label>
+                  服务地址
+                  <input
+                    type="url"
+                    placeholder="https://…"
+                    value={host}
+                    onChange={(e) => setHost(e.target.value)}
+                  />
+                </label>
+                <label>
+                  创建口令
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                  />
+                </label>
+              </>
+            )}
+            <p className="muted">
+              连接后加密同步文章、笔记、会话、生词、收件箱与阅读进度。Vault
+              原稿、API
+              密钥和本机授权留在设备上。关注专题和每日供稿规则会明文提供给获授权的
+              Agent。
+            </p>
+            {mobile && (
+              <small>
+                配对凭据保存在此设备的网站数据中。清理数据前请从另一台设备撤销。
+              </small>
+            )}
+            <button
+              className="primary"
+              disabled={
+                !!busy ||
+                !name.trim() ||
+                !(mode === "加入空间" ? destination : host && code)
+              }
+              onClick={pair}
+            >
+              {busy || "连接并同步"}
+            </button>
+          </section>
         </>
       ) : c.needsPairing ? (
         <div className="setting">
@@ -305,6 +312,7 @@ export function Cloud() {
               供稿者名称
               <input
                 maxLength={60}
+                placeholder="供稿 Agent 的名称"
                 value={agent}
                 onChange={(e) => setAgent(e.target.value)}
               />

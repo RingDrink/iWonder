@@ -4,6 +4,7 @@ const {
   ipcMain,
   safeStorage,
   dialog,
+  nativeImage,
   shell,
   session,
   Menu,
@@ -18,7 +19,10 @@ const seed = require("./seed.json");
 const root = path.resolve(__dirname, "..");
 const entry = pathToFileURL(path.join(root, "dist/index.html")).href;
 const test = process.argv.find((x) => x.startsWith("--iw-test="));
-if (test) app.setPath("userData", test.slice(10));
+if (test) {
+  app.setPath("userData", test.slice(10));
+  if (process.platform === "darwin") app.setActivationPolicy("accessory");
+}
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   let win,
@@ -51,21 +55,46 @@ else {
       return [];
     }
   }
-  const state = () => ({
-    ...store.snapshot(),
-    ...svc.expose(),
-    cloud: account.info(),
-    active: store.get("active"),
-    agent: {
-      ...api.info(),
-      tool: app.getAppPath().endsWith(".asar")
-        ? path.join(path.dirname(app.getAppPath()), "agent", "iwonder-mcp.cjs")
-        : path.join(root, "scripts", "mcp.cjs"),
-    },
-    folder: folder(),
-    files: incoming(),
-    notice,
-  });
+  const state = () => {
+    const enabled = store.get("fetchCovers") === true;
+    publicNews = new Set(
+      enabled
+        ? store
+            .publicRows()
+            .filter((x) => x.kind === "event" && x.url && !x.image)
+            .map((x) => x.url)
+        : [],
+    );
+    const snapshot = store.snapshot();
+    snapshot.items = readings
+      .decorate(snapshot.items)
+      .map((x) =>
+        x.id.startsWith("feed-") && store.owner(x.id) === "rss"
+          ? { ...x, rssSource: true }
+          : x,
+      );
+    return {
+      fetchCovers: enabled,
+      autoTerms: store.get("autoTerms") === true,
+      ...snapshot,
+      ...svc.expose(),
+      cloud: account.info(),
+      active: store.get("active"),
+      agent: {
+        ...api.info(),
+        tool: app.getAppPath().endsWith(".asar")
+          ? path.join(
+              path.dirname(app.getAppPath()),
+              "agent",
+              "iwonder-mcp.cjs",
+            )
+          : path.join(root, "scripts", "mcp.cjs"),
+      },
+      folder: folder(),
+      files: incoming(),
+      notice,
+    };
+  };
   async function saveAs(defaultPath, content) {
     const { filePath } = await dialog.showSaveDialog(win, { defaultPath });
     if (!filePath) return false;
@@ -114,7 +143,7 @@ else {
       "",
     );
     if (/\.md$/i.test(file))
-      return preview(markdown(raw, path.basename(file, ".md"), today()), {
+      return preview(markdown(raw, path.parse(file).name, today()), {
         owner: "private",
       });
     let parsed;
@@ -126,9 +155,80 @@ else {
     if (name && parsed?.format) throw Error("请通过本机文件选择器恢复备份");
     return preview(parsed);
   }
+  const publisher =
+    process.platform === "darwin" &&
+    require("./local-cli.cjs").localCli(
+      test ? app.getPath("userData") : app.getPath("home"),
+      app.getPath("userData"),
+      app.getAppPath().endsWith(".asar")
+        ? path.join(process.resourcesPath, "agent", "iwonder-cli.cjs")
+        : path.join(root, "scripts", "client.cjs"),
+    );
+  async function startPublisher() {
+    if (!publisher) throw Error("仅支持 Mac");
+    await api.start();
+    try {
+      api.localPublisher(publisher.start(Number(new URL(api.info().url).port)));
+      store.set("localPublisher", true);
+    } catch (e) {
+      if (!api.info().grants.length) api.stop();
+      throw e;
+    }
+  }
+  function stopPublisher() {
+    api.localPublisher(null);
+    store.set("localPublisher", false);
+    publisher.stop(true);
+  }
+  const readCover = require("./covers.cjs").covers(
+    path.join(app.getPath("userData"), "covers-v1"),
+  );
+  const readings = require("./reading.cjs").library(
+    path.join(app.getPath("userData"), "readings-v1"),
+    { nativeImage },
+  );
+  let publicNews = new Set();
   const actions = {
+    readingImage: readings.image,
+    loadReading: async (id) => {
+      const x = store.publicRows().find((x) => x.id === id);
+      if (!x?.url || store.owner(id) !== "rss")
+        throw Error("仅支持公开订阅文章");
+      await readings.fetchArticle(
+        x,
+        () =>
+          store.owner(id) === "rss" &&
+          store
+            .publicRows()
+            .some((y) => y.id === id && y.url === x.url && y.body === x.body),
+        () => refresh("reading-ready"),
+      );
+      return true;
+    },
+    cachedCover: (url) =>
+      readCover(
+        url,
+        () => store.get("fetchCovers") === true && publicNews.has(url),
+      ),
+    fetchCovers: (enabled) => store.set("fetchCovers", enabled === true),
+    autoTerms: (enabled) => {
+      if (enabled !== true) svc.stopTerms();
+      store.set("autoTerms", enabled === true);
+    },
+    startPublisher,
+    setLocalAutoCollect: (enabled) => api.setLocalAutoCollect(enabled),
+    introducePublisher: async () => {
+      if (!api.info().grants.some((g) => g.id === "local-cli"))
+        throw Error("请先启用 Mac 供稿接口");
+      const message =
+        "请在我的 Mac 上运行 ~/.local/bin/iwonder 了解供稿接口。以后我说给 iWonder 供稿时，先用这个命令读取最新要求，再按接口提交。现在只检查连接，不投递、不创建定时任务。";
+      await shell.openExternal(
+        "grokbot://app/v1/prompt?text=" + encodeURIComponent(message),
+      );
+    },
     state,
-    feed: async (spec) => require("./feeds.cjs").fetchFeed(spec, store.rows()),
+    feed: async (spec) =>
+      require("./fetch-feed.cjs").fetchFeed(spec, store.rows()),
     select: (items) => preview({ version: 1, items }, { owner: "rss" }),
 
     external: async (url) => {
@@ -152,6 +252,7 @@ else {
     remove: (id) => {
       const m = configs();
       delete m[id];
+      if (id === "codex") actions.autoTerms(false);
       store.set("models", m);
       if (store.get("active") === id)
         store.set("active", Object.keys(m)[0] || null);
@@ -163,7 +264,8 @@ else {
       return api.grant(name, read, trusted, update);
     },
     revoke: (id) => {
-      api.revoke(id);
+      if (publisher && id === "local-cli") stopPublisher();
+      else api.revoke(id);
       if (!api.info().grants.length) api.stop();
     },
     folder: async (clear) => {
@@ -193,16 +295,23 @@ else {
             .next,
         );
       } else if (pending.backup) {
+        if (account.isSyncing())
+          throw Error("正在同步，请在同步结束后恢复备份");
         const before = JSON.stringify({
           format: "iwonder-1",
           ...store.snapshot(),
         });
-        const file = path.join(
-          app.getPath("userData"),
-          "before-restore-" + Date.now() + ".json",
-        );
-        fs.writeFileSync(file, before, { flag: "wx", mode: 0o600 });
+        const file = path.join(app.getPath("userData"), "before-restore.json");
+        const temp = file + "." + require("node:crypto").randomUUID();
+        try {
+          fs.writeFileSync(temp, before, { flag: "wx", mode: 0o600 });
+          fs.renameSync(temp, file);
+        } finally {
+          fs.rmSync(temp, { force: true });
+        }
+        svc.actions.cancel();
         svc.stopWatching();
+        if (publisher && store.get("localPublisher")) stopPublisher();
         store.restore(pending.backup);
         api.stop();
       } else {
@@ -211,7 +320,16 @@ else {
           JSON.stringify(pending.plan)
         )
           throw Error("内容有更新，请重新预览");
-        store.put(pending.data, pending.owner, pending.allowUpdate);
+        const saved = store.put(
+          pending.data,
+          pending.owner,
+          pending.allowUpdate,
+        );
+        if (pending.queue && saved.added)
+          svc.addTerms(
+            pending.data.items.map((x) => x.id),
+            pending.owner,
+          );
         if (pending.keep)
           svc.actions.save({
             kept: [
@@ -269,6 +387,9 @@ else {
       minWidth: 360,
       minHeight: 560,
       show: false,
+      ...(test && process.platform === "darwin"
+        ? { focusable: false, hiddenInMissionControl: true }
+        : {}),
       title: "iWonder",
       autoHideMenuBar: true,
       backgroundColor: "#fafafa",
@@ -303,7 +424,8 @@ else {
     });
     win.loadURL(entry);
   }
-  app.on("second-instance", () => {
+  app.on("second-instance", (_event, argv) => {
+    if (test || argv.some((arg) => arg.startsWith("--iw-test="))) return;
     if (!win && app.isReady() && svc) return create();
     if (win) {
       win.restore();
@@ -317,7 +439,7 @@ else {
       if (process.platform !== "darwin") Menu.setApplicationMenu(null);
       else {
         app.setName("iWonder");
-        app.dock?.setIcon(path.join(root, "dist/icon.png"));
+        if (!test) app.dock?.setIcon(path.join(root, "dist/icon.png"));
       }
       session.defaultSession.setPermissionRequestHandler((_, __, done) =>
         done(false),
@@ -328,6 +450,7 @@ else {
       );
       svc = require("./services.cjs").services({
         store,
+        recommend: readings.recommend,
         safeStorage,
         shell,
         dialog,
@@ -365,7 +488,14 @@ else {
         return res;
       };
       store.prune();
-      api = agent(store, refresh, test ? 0 : 47831);
+      api = agent(store, refresh, test ? 0 : 47831, svc.addTerms);
+      if (publisher && store.get("localPublisher")) {
+        try {
+          await startPublisher();
+        } catch (e) {
+          notice = "Mac 供稿接口未启动：" + e.message;
+        }
+      }
       if (api.info().grants.length)
         try {
           await api.start();
@@ -417,11 +547,12 @@ else {
             notice = e.message;
           });
       app.on("activate", () => {
-        if (!win) create();
+        if (!test && !win) create();
       });
     })
     .catch((err) => {
-      dialog.showErrorBox("iWonder 无法启动", err.message);
+      if (test) console.error(err);
+      else dialog.showErrorBox("iWonder 无法启动", err.message);
       app.quit();
     });
   app.on("window-all-closed", () => {
@@ -432,6 +563,13 @@ else {
     clearInterval(syncWatch);
     svc?.stopWatching();
     svc?.flushVault();
+    if (publisher && store?.get("localPublisher")) {
+      try {
+        publisher.stop();
+      } catch {
+        /* The next session rotates the key. */
+      }
+    }
     api?.stop();
     store?.close();
   });

@@ -56,6 +56,12 @@ const base = z
     translation: z.string().max(120000).optional(),
     refs: z.array(id).max(100).optional(),
     blocks: z.array(block).max(60).optional(),
+    image: z
+      .string()
+      .max(160000)
+      .regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/)
+      .optional(),
+    imageCredit: short.optional(),
     featured: z.boolean().optional(),
     update: z.string().max(800).optional(),
     links: z.array(id).max(50).default([]),

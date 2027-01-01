@@ -64,6 +64,7 @@ async function run() {
     console.log(
       "PASS offline browser, touch, diagrams, portable notes and merge",
     );
+    await require("./reading-ui.cjs")(browser);
   } finally {
     await browser.close();
   }

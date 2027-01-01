@@ -2,8 +2,12 @@ const { daily, ingest } = require("./intake.cjs");
 const http = require("node:http");
 const { randomBytes, createHash, randomUUID } = require("node:crypto");
 const digest = (key) => createHash("sha256").update(key).digest("hex");
-function agent(store, refresh, port = 0) {
-  const list = () => store.get("grants") || [];
+function agent(store, refresh, port = 0, onAdded) {
+  let local;
+  const list = () => [
+    ...(store.get("grants") || []),
+    ...(local ? [local] : []),
+  ];
   const server = http.createServer(async (req, res) => {
     function send(status, body) {
       res.writeHead(status, {
@@ -47,9 +51,15 @@ function agent(store, refresh, port = 0) {
       }
       const raw = Buffer.concat(parts).toString("utf8");
       if (auth()?.id !== g.id) return send(401, { error: "授权已撤销" });
-      const result = ingest(store, g, JSON.parse(raw));
+      const batch = JSON.parse(raw);
+      const result = ingest(store, g, batch);
       send(200, result);
       if (result.queued || result.added || result.updates) refresh();
+      if (result.added && onAdded)
+        onAdded(
+          batch.items.map((x) => x.id),
+          g.id,
+        );
     } catch (e) {
       send(400, {
         error: e instanceof SyntaxError ? "JSON 解析失败" : e.message,
@@ -58,6 +68,24 @@ function agent(store, refresh, port = 0) {
   });
   server.requestTimeout = 15000;
   return {
+    localPublisher: (token) => {
+      if (!token) store.set("localAutoCollect", false);
+      local = token
+        ? {
+            id: "local-cli",
+            name: "Mac 供稿接口",
+            hash: digest(token),
+            read: false,
+            trusted: store.get("localAutoCollect") === true,
+            update: false,
+          }
+        : undefined;
+    },
+    setLocalAutoCollect(enabled) {
+      if (!local) throw Error("请先启用 Mac 供稿接口");
+      store.set("localAutoCollect", enabled === true);
+      local.trusted = enabled === true;
+    },
     info: () => ({
       url: server.listening
         ? "http://127.0.0.1:" + server.address().port + "/v1/items"
@@ -73,11 +101,11 @@ function agent(store, refresh, port = 0) {
           resolve();
         });
       }),
-    grant: (name, read, trusted = true, update = true) => {
+    grant: (name, read, trusted = false, update = false) => {
       if (!name.trim() || name.length > 60) throw Error("请填写有效名称");
       const token = randomBytes(32).toString("base64url");
       store.set("grants", [
-        ...list(),
+        ...(store.get("grants") || []),
         {
           id: randomUUID(),
           name: name.trim(),
@@ -92,9 +120,10 @@ function agent(store, refresh, port = 0) {
     revoke: (id) =>
       store.set(
         "grants",
-        list().filter((g) => g.id !== id),
+        (store.get("grants") || []).filter((g) => g.id !== id),
       ),
     stop: () => {
+      local = undefined;
       if (server.listening) {
         server.close();
         server.closeAllConnections();

@@ -74,6 +74,14 @@ async function main() {
   const {
     StreamableHTTPClientTransport,
   } = require("@modelcontextprotocol/sdk/client/streamableHttp.js");
+  const removed = a.s.library.notes[0].id;
+  a.s.library.notes = a.s.library.notes.filter((n) => n.id !== removed);
+  const syncing = a.cloud.sync();
+  assert(a.cloud.isSyncing());
+  await syncing;
+  assert(!a.cloud.isSyncing());
+  await b.cloud.sync();
+  assert(!b.s.library.notes.some((n) => n.id === removed));
   const mcp = await a.cloud.grant({
     name: "test-mcp",
     type: "agent",

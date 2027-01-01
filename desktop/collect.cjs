@@ -1,3 +1,4 @@
+const { contains } = require("./terms.cjs");
 const { scope } = require("./scope.cjs");
 const ai = require("./provider.cjs");
 function matchTerms(body, existing) {
@@ -17,7 +18,7 @@ function matchTerms(body, existing) {
   return [
     ...new Set(
       [...names]
-        .filter(([term, id]) => id && text.includes(term))
+        .filter(([term, id]) => id && contains(text, term))
         .map(([, id]) => id),
     ),
   ].slice(0, 50);

@@ -1,3 +1,4 @@
+import markdown from "../desktop/markdown.cjs";
 import intake from "../desktop/intake.cjs";
 import editions from "../desktop/digest.cjs";
 import subjects from "../desktop/subject.cjs";
@@ -83,6 +84,7 @@ function bridge(db, initialData) {
       const before = previous.get(x.id);
       const changed = !before || JSON.stringify(before) !== JSON.stringify(x);
       if (changed && before) versions.push({ item: before, time: Date.now() });
+      s.owners[x.id] = protection.syncedOwner(s.owners[x.id], d.owners[x.id]);
       if (s.owners[x.id] !== "seed")
         times[x.id] = changed ? Date.now() : d.times[x.id] || Date.now();
     }
@@ -113,6 +115,13 @@ function bridge(db, initialData) {
           throw Error("没有更新此条目的权限");
         if (prev.kind !== x.kind) throw Error("已有内容的类型不可更改");
         if (JSON.stringify(x) === JSON.stringify(prev)) continue;
+        if (
+          x.id.startsWith("md-") &&
+          x.source === "Markdown 导入" &&
+          x.body === prev.body &&
+          x.title === prev.title
+        )
+          continue;
         if (!allowUpdate) throw Error("该授权只能新增内容");
         previous.push(prev);
       }
@@ -390,22 +399,10 @@ function bridge(db, initialData) {
       if (f.size > 128 * 1024 * 1024) throw Error("文件过大");
       const raw = (await f.text()).replace(/^\uFEFF/, "");
       if (/\.md$/i.test(f.name)) {
-        const body = raw.trim();
+        const item = markdown.parseMarkdown(raw, f.name.slice(0, -3), today());
+        const id = "md-" + (await hash(markdown.markdownKey(item)));
         return preview(
-          {
-            version: 1,
-            items: [
-              {
-                id: "md-" + (await hash(f.name + body)),
-                kind: "article",
-                title: f.name.slice(0, -3).slice(0, 120),
-                topics: ["随手读"],
-                body,
-                summary: body.slice(0, 130),
-                source: "Markdown 导入",
-              },
-            ],
-          },
+          { version: 1, items: [{ ...item, id }] },
           { owner: "private" },
         );
       }
@@ -417,7 +414,9 @@ function bridge(db, initialData) {
       if (a.progress)
         d.library = progress.mergeProgress(a.progress, d.items, d.library).next;
       else if (a.backup) {
+        if (cloud.isSyncing()) throw Error("正在同步，请在同步结束后恢复备份");
         await save(db, { library: d.library, items: d.items }, "beforeRestore");
+        if (cloud.isSyncing()) throw Error("正在同步，请在同步结束后恢复备份");
         Object.assign(d, a.backup, {
           owners: protection.restoredOwners(
             a.backup.items,
@@ -520,7 +519,8 @@ function bridge(db, initialData) {
     if (!d.cloud?.auto) return;
     try {
       const result = await call("sync");
-      if (result.changed || issue) notify(issue || "空间已同步");
+      if (result.conflicts) notify("同步发生冲突，已保留编辑内容");
+      else if (result.changed || issue) notify(issue || "空间已同步");
     } catch (e) {
       if (e.status === 401) notify("设备授权已失效，请在同步设置中重新配对");
     }

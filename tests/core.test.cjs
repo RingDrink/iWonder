@@ -91,8 +91,8 @@ test("agent scopes, authenticated reads, origin filter, ownership and revocation
     api.stop();
     db.close();
   });
-  const write = api.grant("writer", false);
-  const read = api.grant("editor", true);
+  const write = api.grant("writer", false, true, true);
+  const read = api.grant("editor", true, true, true);
   const send = (key, data, headers = {}) =>
     fetch(api.info().url, {
       method: data ? "POST" : "GET",

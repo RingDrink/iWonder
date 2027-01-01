@@ -1,3 +1,4 @@
+import { useCover } from "./covers";
 import React, {
   useContext,
   createContext,
@@ -22,15 +23,7 @@ export const useApp = () => useContext(C);
 export const dateText = (d) => d?.replaceAll("-", ".") || "";
 export const shortDate = (t) =>
   new Date(t).toLocaleDateString("zh-CN", { month: "long", day: "numeric" });
-import { asset, offline } from "./portable";
-export const art = (x) =>
-  asset(
-    "./" +
-      (["m87", "bell", "rates", "protein", "ligo"].includes(x.id)
-        ? x.id
-        : "generic") +
-      ".webp",
-  );
+import { offline } from "./portable";
 export function Icon({ label, children, ...props }) {
   return (
     <button
@@ -182,11 +175,28 @@ export function markText({ text, x, used = new Set() }, { byId, peek, lib }) {
   return parts;
 }
 export function Meta({ x }) {
+  const detail = React.useMemo(() => {
+    if (!x.reading)
+      return x.id?.startsWith("feed-") && x.body?.length < 600
+        ? "订阅摘要"
+        : "";
+    if (/介绍|摘要/.test(x.reading.format)) return x.reading.format;
+    if (x.body.length < 260) return "";
+    const text = x.translation || x.body;
+    const minutes = Math.ceil(
+      (text.match(/[\u3400-\u9fff]/g)?.length || 0) / 400 +
+        (text.match(/[a-z]+/gi)?.length || 0) / 220,
+    );
+    return [x.translation && "中英对照", minutes && "约 " + minutes + " 分钟"]
+      .filter(Boolean)
+      .join(" · ");
+  }, [x]);
   return (
     <div className="meta">
       {x.source && <span>{x.source}</span>}
       {x.date && <time>{dateText(x.date)}</time>}
       {x.english && <span>{x.english}</span>}
+      {detail && <span>{detail}</span>}
     </div>
   );
 }
@@ -247,6 +257,7 @@ export function FeedMenu({ x }) {
   );
 }
 export function Row({ x }) {
+  const cover = useCover(x, true);
   const { go, lib, page } = useApp();
   return (
     <article
@@ -259,14 +270,14 @@ export function Row({ x }) {
           go(x.id);
       }}
     >
-      {["bell", "m87", "ligo", "rates", "protein"].includes(x.id) && (
+      {cover && (
         <button
           tabIndex={-1}
           aria-hidden="true"
           className="thumb"
           onClick={() => go(x.id)}
         >
-          <img src={art(x)} alt="" />
+          <img src={cover.src} title={cover.label} alt="" />
         </button>
       )}
       <div className="storyText">
@@ -290,6 +301,13 @@ export function Row({ x }) {
         <h3>
           <button onClick={() => go(x.id)}>{x.title}</button>
         </h3>
+        {page.q?.trim() &&
+          x.reading?.originalTitle !== x.title &&
+          x.reading?.originalTitle
+            ?.toLowerCase()
+            .includes(page.q.trim().toLowerCase()) && (
+            <small>{x.reading.originalTitle}</small>
+          )}
         <p>
           <Marked text={x.summary} x={x} />
         </p>

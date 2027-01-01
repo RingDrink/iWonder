@@ -36,6 +36,16 @@ Windows 压缩包解压到独立目录再启动，检查 CLI 示例、入门页�
 
 ## 运行检查
 
+需要保持当前桌面和全屏播放时，运行 `npm run check:background`。它运行单元测试、构建和无头浏览器中的桌面阅读器、离线版与手机网页端测试。桌面阅读器使用模拟通信接口和测试文章，验证节目筛选、图注、放大、目录、连续切换语言与字号后的段落位置、公式和尾注。即使设置了 IW_CLOUD_TEST，也跳过需要启动 Electron 的跨端配对。桌面窗口、重启、恢复、打包应用和跨端配对由完整验收单独覆盖。
+
+### Mac 图文阅读核验
+
+2027-01-01 在 Apple Silicon 上通过阅读器的网络与缓存代码复测了 NASA APOD、IT之家和 Smithsonian 的公开页面。三篇均先返回正文，随后分别读到 2、6、20 张配图。Smithsonian 缩略图的映射地址例外仅匹配实际使用的图片主机。Solidot 实网连接超时，松散文本、行内链接和换行分段只通过本地样例验证。
+
+MIT Technology Review 的公开订阅在正文中夹有两个 XML 不允许的退格符。替换后实测读入 10 条，结构错误和 DTD 仍会拒绝。ArchDaily 样本中，5 篇有正文，19 篇的出版方元数据明确标有受限章节。网球项目一文可读取 1,385 个字符的公开导语和 1 张图片，保留预览标记。仅出现加载动画不会触发该标记。
+
+后台验证还覆盖了本机缓存的长文、窄窗口、暗色模式及重复打开。模拟网络中断后重新打开缓存，重试只请求未成功的插图，原文、图注和已有图片保持一致。全局与书架搜索均按原标题查回已移出推荐的内容。外部稿件、图片、个人数据库和译文均不随源码或应用包分发。Apple Silicon 测试包核对了入口架构、资源和本机临时签名，未做开发者证书签名、公证或前台启动验收。
+
 从源码根目录执行。需要本机安装 Node.js、npm、Python 3 和 Chrome。Windows 电脑可将 IW_BROWSER 设为 msedge 测试 Edge。常规测试不会提交真实模型请求。
 
 ```sh
@@ -73,7 +83,7 @@ npm run guide
 ## 仍需实机或外部环境
 
 - 没有将服务部署到公网。跨公网同步、远端 Bot 在电脑关机时直接投递、生产限流和服务器恢复不在本机验证范围内。真实 Grok Bot 供稿尚未收到，未设置每日例程。
-- 付费 API 服务、真实模型的持续可用性、实际计费、长时间后台运行、操作系统语音包和外部 Obsidian 插件未逐一验证。公开订阅的内容和可用性随时会变化。RSS 阅读的是源提供的正文或摘要，未自动抓取来源页面。
+- 付费 API 服务、真实模型的持续可用性、实际计费、长时间后台运行、操作系统语音包和外部 Obsidian 插件未逐一验证。公开订阅的内容和可用性随时会变化。桌面端开启「自动获取原文配图」后，打开公开 RSS 条目时尝试加载来源网页，关闭后可手动加载。正文与插图缓存在本机，不随原始条目同步。来源只开放预览、需要脚本渲染或正文结构无法识别时，保留订阅摘要和原网页入口。
 - Codex 隔离连接使用本机应用服务器的实验性接口。可通过 `codex app-server generate-json-schema --experimental --out <目录>` 核对 ThreadStartParams 与 ThreadStartResponse 中的 isolatedDynamicTools 字段。版本不兼容时停止提交材料，用户可以更新 Codex 或选择自己的 API。涉及三方服务时仍应核对服务条款与数据处理方式。
 
 本次于 2027-01-01 核对 [Codex App Server](https://developers.openai.com/codex/app-server/)、[Electron 打包说明](https://www.electronjs.org/docs/latest/tutorial/application-distribution)、[Android Emulator 命令行](https://developer.android.com/studio/run/emulator-commandline) 和 [Go 工具链](https://go.dev/dl/)。

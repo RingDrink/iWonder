@@ -2,11 +2,11 @@ const { subject } = require("./subject.cjs");
 const fs = require("node:fs"),
   path = require("node:path"),
   { createHash } = require("node:crypto");
-const { chatgpt } = require("./chatgpt.cjs"),
+const { chatgpt, selectedEffort } = require("./chatgpt.cjs"),
   ai = require("./provider.cjs"),
   { collect, isStructured } = require("./collect.cjs");
 const { createVault } = require("./vault.cjs"),
-  { fetchFeed } = require("./feeds.cjs"),
+  { fetchFeed } = require("./fetch-feed.cjs"),
   { markdown } = require("./core.cjs"),
   { daily, ingest, reviewList } = require("./intake.cjs");
 function services({
@@ -22,6 +22,7 @@ function services({
   configs,
   folder,
   today,
+  recommend,
 }) {
   const vault = createVault(store);
   let vaultTimer,
@@ -45,6 +46,9 @@ function services({
         name: "ChatGPT · 订阅",
         model: c.model,
         choices: c.choices,
+        efforts: c.efforts?.[c.model],
+        effort: selectedEffort(c),
+        needsCatalog: !c.efforts,
       });
     return {
       models,
@@ -74,7 +78,7 @@ function services({
     }
   }
   async function connect(model) {
-    const choices = await chatgpt({
+    const { choices, efforts } = await chatgpt({
       mode: "login",
       open: (u) => shell.openExternal(u),
     });
@@ -84,13 +88,21 @@ function services({
       : choices.includes(codex()?.model)
         ? codex().model
         : choices[0];
-    store.set("models", { ...configs(), codex: { model: selected, choices } });
+    store.set("models", {
+      ...configs(),
+      codex: { ...codex(), model: selected, choices, efforts },
+    });
     store.set("active", "codex");
     return selected;
   }
   async function run(arg) {
     if (controller) throw Error("已有请求在进行");
     controller = new AbortController();
+    if (termController) {
+      for (const [id, owner] of interrupted || [])
+        if (!pendingTerms.has(id)) pendingTerms.set(id, owner);
+      termController.abort();
+    }
     try {
       const l = store.get("library");
       const pick = l.prefs?.models?.[arg.mode];
@@ -102,11 +114,23 @@ function services({
           signal = controller.signal,
           onDelta = spec.mode === "ask" ? sendDelta : undefined;
         if (id === "codex")
-          return chatgpt({ model: c.model, messages, signal, onDelta });
+          return chatgpt({
+            model: c.model,
+            effort: selectedEffort(c),
+            messages,
+            signal,
+            onDelta,
+          });
         return ai.request(c, safeStorage, messages, signal, onDelta);
       };
-      if (arg.mode === "digest")
-        return await require("./digest.cjs").digest(store.snapshot(), complete);
+      if (arg.mode === "digest") {
+        // Consult local reading status without sending cached full text to AI.
+        return await require("./digest.cjs").digest(
+          store.snapshot(),
+          complete,
+          recommend,
+        );
+      }
       if (arg.mode === "subject") {
         const before = store.snapshot();
         const data = await subject(arg, before, complete, c?.model);
@@ -135,6 +159,31 @@ function services({
         });
         return batch[0].id;
       }
+      if (arg.mode === "translate") {
+        const paragraphs = arg.input.split(/\n+/).filter((p) => p.trim());
+        const output = [];
+        for (let i = 0; i < paragraphs.length;) {
+          const start = i;
+          let size = 0;
+          while (
+            i < paragraphs.length &&
+            (i === start || size + paragraphs[i].length <= 5200)
+          )
+            size += paragraphs[i++].length;
+          const text = await complete({
+            ...arg,
+            input: paragraphs.slice(start, i).join("\n\n"),
+          });
+          const translated = text
+            .trim()
+            .split(/\n+/)
+            .filter((p) => p.trim());
+          if (translated.length !== i - start)
+            throw Error("译文和原文段落数量不一致，未保存错位的译文。请重试。");
+          output.push(...translated);
+        }
+        return output.join("\n\n");
+      }
       const answer = await complete(arg);
       if (["generate", "concept"].includes(arg.mode)) {
         const data = ai.generated(
@@ -151,6 +200,7 @@ function services({
       return answer;
     } finally {
       controller = null;
+      void drainTerms();
     }
   }
   // Keep a finite sweep across ticks so new names cannot displace pending
@@ -187,12 +237,17 @@ function services({
         const raw = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "");
         const digest = hash(raw);
         if (prev[name] === digest) continue;
-        const data = /\.md$/i.test(name)
-          ? markdown(raw, path.basename(file, ".md"), today())
+        const isMarkdown = /\.md$/i.test(name);
+        const data = isMarkdown
+          ? markdown(raw, path.parse(file).name, today())
           : JSON.parse(raw);
         const result = ingest(
           store,
-          { id: "folder-" + hash(root).slice(0, 32), trusted: true },
+          {
+            id: isMarkdown ? "private" : "folder-" + hash(root).slice(0, 32),
+            trusted: true,
+            update: !isMarkdown,
+          },
           data,
         );
         prev[name] = digest;
@@ -302,17 +357,100 @@ function services({
       notify("资料库目录暂时不可用，请手动扫描");
     }
   }
+  // Only accepted public submissions may enter background processing.
+  const pendingTerms = new Map();
+  let termController, interrupted;
+  function stopTerms() {
+    interrupted = null;
+    pendingTerms.clear();
+    termController?.abort();
+  }
+  function addTerms(ids, owner) {
+    if (!store.get("autoTerms") || !codex()) return;
+    for (const id of ids) pendingTerms.set(id, owner);
+    return drainTerms();
+  }
+  async function drainTerms() {
+    if (controller || termController || !pendingTerms.size) return;
+    const job = new AbortController();
+    termController = job;
+    try {
+      const { cards, requestTerms } = require("./glossary.cjs");
+      while (
+        pendingTerms.size &&
+        !job.signal.aborted &&
+        store.get("autoTerms") &&
+        codex()
+      ) {
+        const rows = store.publicRows();
+        const batch = new Map([...pendingTerms].slice(0, 52));
+        const news = rows.filter(
+          (x) =>
+            x.kind === "event" &&
+            batch.has(x.id) &&
+            store.owner(x.id) === batch.get(x.id),
+        );
+        for (const id of batch.keys()) pendingTerms.delete(id);
+        if (!news.length) continue;
+        interrupted = batch;
+        const c = codex();
+        try {
+          const answer = await chatgpt({
+            model: c.model,
+            effort: selectedEffort(c),
+            messages: requestTerms(news, rows),
+            signal: job.signal,
+          });
+          if (job.signal.aborted || !store.get("autoTerms") || !codex()) break;
+          const items = cards(answer, news, store.publicRows(), c.model);
+          if (items.length) {
+            store.put({ version: 1, items }, "auto-terms", false);
+            refresh("已补充 " + items.length + " 个概念");
+          }
+        } catch (e) {
+          if (!job.signal.aborted)
+            refresh("新闻已收录，概念补充失败：" + e.message);
+        }
+      }
+    } catch (e) {
+      if (!job.signal.aborted)
+        refresh("新闻已收录，概念补充失败：" + e.message);
+    } finally {
+      interrupted = null;
+      termController = null;
+      if (job.signal.aborted && !controller && pendingTerms.size)
+        void drainTerms();
+    }
+  }
   const actions = {
     save,
     run,
-    cancel: () => controller?.abort(),
+    cancel: () => {
+      controller?.abort();
+      stopTerms();
+    },
     connect,
     listModels: async (id) => {
       if (id !== "codex") return ai.list(configs()[id], safeStorage);
-      const choices = await chatgpt({ mode: "status" });
+      const { choices, efforts } = await chatgpt({ mode: "status" });
       if (codex())
-        store.set("models", { ...configs(), codex: { ...codex(), choices } });
+        store.set("models", {
+          ...configs(),
+          codex: { ...codex(), choices, efforts },
+        });
       return choices;
+    },
+    chooseEffort: ({ model, effort }) => {
+      const all = configs(),
+        c = all.codex;
+      if (
+        !c ||
+        model !== c.model ||
+        (effort !== "" && !c.efforts?.[model]?.includes(effort))
+      )
+        throw Error("当前模型不支持该推理强度，请刷新模型列表");
+      c.effortByModel = { ...c.effortByModel, [model]: effort };
+      store.set("models", all);
     },
     chooseModel: ({ id, model }) => {
       const all = configs();
@@ -432,6 +570,8 @@ function services({
   };
   return {
     actions,
+    addTerms,
+    stopTerms,
     expose,
     flushVault,
     autoFolder,

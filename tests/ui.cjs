@@ -184,6 +184,7 @@ async function suite() {
     await p.locator(".badge").waitFor({ state: "detached" });
     await resize(1300, 870);
     await click("Agent");
+    await p.getByText("独立授权 · 本机 MCP 或 HTTP").click();
     await p.getByLabel("Agent 名称", { exact: true }).fill("UI test");
     await p.getByLabel("信任此 Agent", { exact: false }).check();
     await click("生成授权");
@@ -245,9 +246,29 @@ async function suite() {
     }, file);
     await call("backup");
     assert(!fs.readFileSync(file, "utf8").includes(token));
-    await call("save", { ...snapshot.library, notes: [] });
+    await Promise.all([
+      call("save", { notes: [] }),
+      call("save", { history: ["m87"] }),
+    ]);
+    const saved = (await state()).library;
+    assert.deepEqual(saved.notes, []);
+    assert.deepEqual(saved.history, ["m87"]);
     const restored = await call("readFile");
     await call("import", restored.pendingId);
+    const rollback = path.join(profile, "before-restore.json");
+    assert.deepEqual(
+      JSON.parse(fs.readFileSync(rollback, "utf8")).library.notes,
+      [],
+    );
+    await call("import", (await call("readFile")).pendingId);
+    assert.equal(
+      JSON.parse(fs.readFileSync(rollback, "utf8")).library.notes.length,
+      2,
+    );
+    assert.deepEqual(
+      fs.readdirSync(profile).filter((x) => x.startsWith("before-restore")),
+      ["before-restore.json"],
+    );
     await p.evaluate(() =>
       Promise.all([...document.images].map((img) => img.decode())),
     );
