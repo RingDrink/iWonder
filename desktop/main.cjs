@@ -36,7 +36,7 @@ else {
   const configs = () => store.get("models") || {};
   const today = () => new Date().toLocaleDateString("sv-SE");
   const folder = () => store.get("folder");
-  function incoming() {
+  function incoming(limit = 100) {
     if (!folder()) return [];
     try {
       return fs
@@ -45,7 +45,7 @@ else {
         .map((x) => x.name)
         .sort()
         .reverse()
-        .slice(0, 100);
+        .slice(0, limit);
     } catch {
       notice = "投递目录暂时不可用";
       return [];

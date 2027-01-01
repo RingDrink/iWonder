@@ -137,6 +137,41 @@ async function run() {
       { timeout: 30000 },
     );
     assert.equal((await rows()).length, 1);
+    // A new file can sort below the first 100 names (e.g. a different agent prefix).
+    const dir = path.join(profile, "trusted-inbox");
+    for (let i = 0; i < 105; i++)
+      fs.writeFileSync(
+        path.join(dir, "z-" + i + ".json"),
+        JSON.stringify(batch),
+      );
+    const update = structuredClone(batch);
+    update.items[0].id = "late-entry";
+    update.items[0].title = "新增的一条供稿";
+    fs.writeFileSync(path.join(dir, "a-new.json"), JSON.stringify(update));
+    const refresh = () => p.evaluate(() => window.iw.call("reload"));
+    const late = () =>
+      p.evaluate(async () =>
+        (await window.iw.call("state")).items.filter(
+          (x) => x.id === "late-entry",
+        ),
+      );
+    await refresh();
+    await refresh();
+    assert.equal(
+      (await late()).length,
+      1,
+      "trusted intake must reach entries past the 100-file preview",
+    );
+    update.items[0].title = "修改后的一条供稿";
+    fs.writeFileSync(path.join(dir, "a-new.json"), JSON.stringify(update));
+    await refresh();
+    await refresh();
+    assert.deepEqual(
+      (await late()).map((x) => x.title),
+      [update.items[0].title],
+    );
+    assert.equal((await refresh()).count, 0);
+    console.log("PASS trusted inbox beyond 100 names, edits and no duplicates");
     assert.deepEqual(reloaded.errors, []);
     console.log(
       "PASS trusted folder auto-intake on restart and duplicate prevention",
