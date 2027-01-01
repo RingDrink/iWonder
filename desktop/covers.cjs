@@ -9,6 +9,7 @@ async function get(input, kind, signal, hops = 0) {
     u,
     signal,
     kind === "html" ? "text/html" : "image/jpeg,image/png,image/webp",
+    true,
   );
   const type = res.headers["content-type"] || "";
   if (
@@ -33,9 +34,18 @@ async function get(input, kind, signal, hops = 0) {
   const chunks = [];
   for await (const b of res) {
     size += b.length;
-    if (size > (kind === "html" ? 1500000 : 6000000)) throw Error("资源过大");
+    if (kind === "html" && size > 1500000) {
+      chunks.push(b.subarray(0, b.length - (size - 1500000)));
+      break;
+    }
+    if (size > 6000000) throw Error("资源过大");
     chunks.push(b);
-    if (kind === "html" && /<\/head>/i.test(b.toString())) break;
+    if (
+      kind === "html" &&
+      /<\/head>/i.test(b.toString()) &&
+      candidates(Buffer.concat(chunks).toString(), u.href).length
+    )
+      break;
   }
   return { bytes: Buffer.concat(chunks), url: u.href };
 }

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { RefreshCw, Plus, ArrowRight } from "lucide-react";
 import { useApp, Head, Back, Meta, Empty } from "./shared";
+import urls from "../desktop/urls.cjs";
 import examples from "../desktop/feed-presets.json";
 export function Feeds() {
   const { lib, patch, invoke, notice, select, byId, go, refresh } = useApp();
@@ -13,17 +14,10 @@ export function Feeds() {
   function add() {
     let u;
     try {
-      u = new URL(url.trim());
-    } catch {
-      return notice("请检查订阅地址");
+      u = new URL(urls.feedUrl(url.trim()));
+    } catch (e) {
+      return notice(e.message);
     }
-    if (
-      u.protocol !== "https:" ||
-      u.username ||
-      u.password ||
-      u.href.length > 2048
-    )
-      return notice("请使用公开的 HTTPS 地址");
     if (feeds.some((f) => f.url === u.href))
       return notice("已经添加过这个来源");
     if (feeds.length >= 50) return notice("最多保存 50 个来源");

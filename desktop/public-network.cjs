@@ -4,6 +4,9 @@ const { isIP, BlockList } = require("node:net"),
 const presetUrls = new Set(
   require("./feed-presets.json").map(([, url]) => url),
 );
+const presetHosts = new Set(
+  [...presetUrls].map((url) => new URL(url).hostname.replace(/^www\./, "")),
+);
 const special = new BlockList();
 for (const [address, bits] of [
   ["2001::", 23],
@@ -27,7 +30,7 @@ function target(input) {
     throw Error("非公开新闻地址");
   return u;
 }
-function safeAddress(ip, host, href) {
+function safeAddress(ip, host, href, article = false) {
   if (isIP(ip) === 6)
     return (
       /^[23][a-f0-9]{3}:/i.test(ip) &&
@@ -41,6 +44,7 @@ function safeAddress(ip, host, href) {
   if (a === 198 && (b === 18 || b === 19))
     return (
       presetUrls.has(href) ||
+      (article && presetHosts.has(host.replace(/^www\./, ""))) ||
       /(^|\.)(blog\.google|googleapis\.com|techcrunch\.com|zaobao\.com(\.sg)?|zbstatic5\.com|bbc\.com|bbci\.co\.uk|ithome\.com|gcores\.com|gamesindustry\.biz|gnwcdn\.com|openai\.com|the-decoder\.com|anthropic\.com|claude\.com|ctfassets\.net|gcores\.com\.cn|wordpress\.com|theverge\.com|github\.com|githubassets\.com)$/i.test(
         host,
       )
@@ -56,13 +60,15 @@ function safeAddress(ip, host, href) {
     (a === 203 && b === 0 && c === 113)
   );
 }
-async function publicResponse(u, signal, accept) {
+async function publicResponse(u, signal, accept, article = false) {
   const answers = await dns.lookup(u.hostname, { all: true });
   signal.throwIfAborted();
   const selected =
     answers.find(
-      (x) => x.family === 4 && safeAddress(x.address, u.hostname, u.href),
-    ) || answers.find((x) => safeAddress(x.address, u.hostname, u.href));
+      (x) =>
+        x.family === 4 && safeAddress(x.address, u.hostname, u.href, article),
+    ) ||
+    answers.find((x) => safeAddress(x.address, u.hostname, u.href, article));
   if (!selected) throw Error("不支持的网络地址");
   // Pin the checked address while keeping the hostname for TLS verification.
   const { address, family } = selected;

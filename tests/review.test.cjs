@@ -247,3 +247,34 @@ test("Mac proxy mappings work for the eight built-in subscriptions without trust
   await assert.rejects(fetchFeed({ url: presets[0][1], topic: "test" }, []));
   assert.equal(request.mock.callCount(), presets.length);
 });
+test("mapped publisher articles can use body JSON-LD without trusting other hosts", async (t) => {
+  const { get, candidates } = require("../desktop/covers.cjs");
+  const { Readable } = require("node:stream");
+  t.mock.method(require("node:dns/promises"), "lookup", async () => [
+    { address: "198.18.0.8", family: 4 },
+  ]);
+  t.mock.method(require("node:https"), "get", (_u, _options, resolve) => {
+    const res = Readable.from([
+      Buffer.from("<html><head></head>"),
+      Buffer.from(
+        '<body><script type="application/ld+json">{"@type":"NewsArticle","image":"/story.jpg"}</script></body>',
+      ),
+    ]);
+    res.statusCode = 200;
+    res.headers = { "content-type": "text/html" };
+    resolve(res);
+    return { on() {} };
+  });
+  const signal = new AbortController().signal;
+  for (const [, feed] of require("../desktop/feed-presets.json")) {
+    const url = new URL("/story?sid=839001", feed);
+    const page = await get(url, "html", signal);
+    assert.deepEqual(candidates(page.bytes.toString(), page.url), [
+      url.origin + "/story.jpg",
+    ]);
+  }
+  await assert.rejects(
+    get("https://www.solidot.org.example.com/story", "html", signal),
+    /网络地址/,
+  );
+});
