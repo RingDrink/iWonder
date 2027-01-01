@@ -451,6 +451,85 @@ function Models() {
     </>
   );
 }
+function GrokTrial() {
+  const { state, invoke, refresh, go, notice, previewPlan, busy } = useApp();
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  async function start(copy) {
+    setPending(true);
+    setError("");
+    const ok = await invoke("grokTrial", copy, setError);
+    await refresh();
+    setPending(false);
+    if (ok && copy) notice("已复制，请粘贴给你选择的 Bot");
+  }
+  return (
+    <>
+      <h2>让 Grok Bot 试投一篇</h2>
+      <p className="muted">
+        打开主 Bot 后确认发送，或复制指令给其他 Bot。iWonder
+        会创建并连接本机专用目录 ~/iWonder-Inbox，不会授予 Bot 新权限。
+      </p>
+      {(!state.folder || state.trialFolder) && !state.trustedFolder ? (
+        <div className="actions wrap">
+          <button
+            className="primary"
+            disabled={pending}
+            onClick={() => start(false)}
+          >
+            打开 Grok Bot
+          </button>
+          <button
+            className="soft"
+            disabled={pending}
+            onClick={() => start(true)}
+          >
+            复制试投指令
+          </button>
+        </div>
+      ) : (
+        <p>
+          已保留现有投递设置。如要试投，请先在下方断开其他目录或关闭自动收录。
+        </p>
+      )}
+      {state.trialFolder && (
+        <p>
+          如果 Bot 已写入 Mac，前往收件箱查看并确认收录。
+          <button className="link" onClick={() => go("", "inbox")}>
+            查看投递 <ArrowRight />
+          </button>
+        </p>
+      )}
+      <details>
+        <summary>Bot 无法写入 Mac？粘贴它返回的稿件</summary>
+        <textarea
+          aria-label="试稿 JSON"
+          placeholder="粘贴完整 JSON"
+          maxLength={40000}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        <button
+          className="soft"
+          disabled={busy || !draft.trim()}
+          onClick={async () => {
+            setError("");
+            const plan = await invoke("grokPreview", draft, setError);
+            if (plan) previewPlan(plan);
+          }}
+        >
+          预览试稿
+        </button>
+      </details>
+      {error && (
+        <small className="error" role="alert">
+          {error}
+        </small>
+      )}
+    </>
+  );
+}
 function Agents() {
   const { state, invoke, refresh, change, notice, lib, patch, update } =
     useApp();
@@ -477,6 +556,7 @@ function Agents() {
   }
   return (
     <>
+      {state.platform === "darwin" && <GrokTrial />}
       <h2>每日供稿</h2>
       <p className="muted">
         授权的 Agent 可从 /v1/daily 读取关注的专题和供稿规则。通过 MCP 的
@@ -497,7 +577,7 @@ function Agents() {
         <summary>查看生效规则</summary>
         <p>{lib.prefs?.daily?.trim() || state.daily?.rules}</p>
       </details>
-      <h2>远程 Agent</h2>
+      <h2>远程 Agent · 已有同步服务</h2>
       <p className="muted">
         Grok Bot 在云端运行。连接同步空间后，可添加远程 MCP
         供稿连接器。也可以用下方的同步目录投递。
@@ -506,6 +586,9 @@ function Agents() {
         设置远程供稿 <ArrowRight />
       </button>
       <h2>本机 Agent</h2>
+      <p className="muted">
+        供直接在这台电脑上运行的程序使用，例如本机的 Claude Code 或 Codex CLI。
+      </p>
       <p className="muted">
         授权后，Agent
         可在应用运行时写入内容，更新自己提交的条目。笔记、书架、密钥和收件箱始终不对接口开放。
