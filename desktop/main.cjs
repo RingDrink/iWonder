@@ -152,6 +152,24 @@ else {
     publisher.stop(true);
   }
   const actions = {
+    async cachedCover(url) {
+      if (typeof url !== "string" || url.length > 2048) return null;
+      const key = require("node:crypto")
+        .createHash("sha256")
+        .update(url)
+        .digest("hex");
+      const file = path.join(
+        app.getPath("userData"),
+        "covers-v1",
+        key + ".jpg",
+      );
+      try {
+        const data = await fs.promises.readFile(file);
+        return "data:image/jpeg;base64," + data.toString("base64");
+      } catch {
+        return null;
+      }
+    },
     startPublisher,
     setLocalAutoCollect: (enabled) => api.setLocalAutoCollect(enabled),
     introducePublisher: async () => {

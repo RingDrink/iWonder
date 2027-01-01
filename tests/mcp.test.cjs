@@ -165,3 +165,22 @@ test("Mac auto-collection is opt-in, insert-only and reset by revocation", async
   api.localPublisher("fixture");
   assert.equal(api.info().grants[0].trusted, false);
 });
+
+test("news covers accept bounded inline JPEG data and reject external resources", async () => {
+  const { bundle, validate } = require("../desktop/schema.cjs");
+  const jpeg = await require("sharp")("public/news-0.webp").jpeg().toBuffer();
+  const data = structuredClone(sample);
+  const item = data.items[0];
+  item.imageCredit = "新闻来源";
+  item.image = "data:image/jpeg;base64," + jpeg.toString("base64");
+  assert.equal(validate(bundle, data).items[0].image, item.image);
+  for (const src of [
+    "file:///private",
+    "https://example.org/a.jpg",
+    "data:image/svg+xml;base64,AAAA",
+    item.image + "A".repeat(160000),
+  ]) {
+    item.image = src;
+    assert.throws(() => validate(bundle, data), /格式错误/);
+  }
+});

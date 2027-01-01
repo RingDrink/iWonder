@@ -1,3 +1,4 @@
+import { useCover } from "./covers";
 import React, {
   useContext,
   createContext,
@@ -22,15 +23,7 @@ export const useApp = () => useContext(C);
 export const dateText = (d) => d?.replaceAll("-", ".") || "";
 export const shortDate = (t) =>
   new Date(t).toLocaleDateString("zh-CN", { month: "long", day: "numeric" });
-import { asset, offline } from "./portable";
-export const art = (x) =>
-  asset(
-    "./" +
-      (["m87", "bell", "rates", "protein", "ligo"].includes(x.id)
-        ? x.id
-        : "generic") +
-      ".webp",
-  );
+import { offline } from "./portable";
 export function Icon({ label, children, ...props }) {
   return (
     <button
@@ -247,6 +240,7 @@ export function FeedMenu({ x }) {
   );
 }
 export function Row({ x }) {
+  const cover = useCover(x);
   const { go, lib, page } = useApp();
   return (
     <article
@@ -259,14 +253,14 @@ export function Row({ x }) {
           go(x.id);
       }}
     >
-      {["bell", "m87", "ligo", "rates", "protein"].includes(x.id) && (
+      {cover && (
         <button
           tabIndex={-1}
           aria-hidden="true"
           className="thumb"
           onClick={() => go(x.id)}
         >
-          <img src={art(x)} alt="" />
+          <img src={cover.src} title={cover.label} alt="" />
         </button>
       )}
       <div className="storyText">
