@@ -477,44 +477,6 @@ function Agents() {
   }
   return (
     <>
-      {state.platform === "darwin" && (
-        <>
-          <h2>Mac 供稿接口</h2>
-          <p className="muted">
-            适合能在这台 Mac 上执行命令的
-            Bot。启用后，同一系统用户下的程序可读取关注主题和供稿偏好，提交的内容先进入收件箱。不能读取书架或覆盖旧稿。
-          </p>
-          {state.agent.grants.some((g) => g.id === "local-cli") ? (
-            <div className="hint">
-              <strong>供稿接口已启用</strong>
-              <p>
-                首次让 Bot 在这台 Mac 上运行 ~/.local/bin/iwonder
-                读取规则。之后可以说「把最近的科技新闻投给 iWonder」。请保持
-                iWonder 运行。
-              </p>
-              <button
-                className="soft"
-                onClick={() => invoke("introducePublisher")}
-              >
-                告诉 Grok Bot 如何连接 <ArrowRight />
-              </button>
-              <small>
-                打开主 Bot 并预填一次连接说明，由你确认发送。可在下方撤销授权。
-              </small>
-            </div>
-          ) : (
-            <button
-              className="primary"
-              onClick={() => change("startPublisher")}
-            >
-              启用 Mac 供稿接口
-            </button>
-          )}
-          <small>
-            安装到 ~/.local/bin/iwonder，需要 Node.js 22 或更高版本。
-          </small>
-        </>
-      )}
       <h2>每日供稿</h2>
       <p className="muted">
         授权的 Agent 可从 /v1/daily 读取关注的专题和供稿规则。通过 MCP 的
@@ -700,6 +662,39 @@ function Agents() {
     </>
   );
 }
+function MacPublisher() {
+  const { state, change, invoke } = useApp();
+  return (
+    <>
+      <h2>Mac 供稿接口</h2>
+      <p className="muted">
+        适合能在这台 Mac 上执行命令的
+        Bot。启用后，同一系统用户下的程序可读取关注主题和供稿偏好，提交的内容先进入收件箱。不能读取书架或覆盖旧稿。
+      </p>
+      {state.agent.grants.some((g) => g.id === "local-cli") ? (
+        <div className="hint">
+          <strong>供稿接口已启用</strong>
+          <p>
+            首次让 Bot 在这台 Mac 上运行 ~/.local/bin/iwonder
+            读取规则。之后可以说「把最近的科技新闻投给 iWonder」。请保持 iWonder
+            运行。
+          </p>
+          <button className="soft" onClick={() => invoke("introducePublisher")}>
+            告诉 Grok Bot 如何连接 <ArrowRight />
+          </button>
+          <small>
+            打开主 Bot 并预填一次连接说明，由你确认发送。可在下方撤销授权。
+          </small>
+        </div>
+      ) : (
+        <button className="primary" onClick={() => change("startPublisher")}>
+          启用 Mac 供稿接口
+        </button>
+      )}
+      <small>安装到 ~/.local/bin/iwonder，需要 Node.js 22 或更高版本。</small>
+    </>
+  );
+}
 export function Settings() {
   const { lib, patch, page, update, read, saveFile, state, topics, go } =
     useApp();
@@ -807,7 +802,10 @@ export function Settings() {
       ) : tab === "AI 服务" ? (
         <Models />
       ) : tab === "Agent" ? (
-        <Agents />
+        <>
+          {state.platform === "darwin" && <MacPublisher />}
+          <Agents />
+        </>
       ) : offline ? (
         <>
           <h2>离线阅读包</h2>
