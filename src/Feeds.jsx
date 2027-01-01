@@ -1,24 +1,7 @@
 import React, { useState } from "react";
 import { RefreshCw, Plus, ArrowRight } from "lucide-react";
 import { useApp, Head, Back, Meta, Empty } from "./shared";
-const examples = [
-  ["Solidot", "https://www.solidot.org/index.rss", "科技"],
-  ["IT之家", "https://www.ithome.com/rss/", "科技"],
-  ["NASA", "https://www.nasa.gov/feed/", "宇宙探索"],
-  ["Quanta", "https://www.quantamagazine.org/feed/", "基础科学"],
-  ["Our World in Data", "https://ourworldindata.org/atom.xml", "数据观察"],
-  [
-    "美联储公告",
-    "https://www.federalreserve.gov/feeds/press_all.xml",
-    "经济学",
-  ],
-  [
-    "MIT Technology Review",
-    "https://www.technologyreview.com/feed/",
-    "科技前沿",
-  ],
-  ["Hacker News 精选", "https://hnrss.org/frontpage?points=200", "开发者"],
-];
+import examples from "../desktop/feed-presets.json";
 export function Feeds() {
   const { lib, patch, invoke, notice, select, byId, go, refresh } = useApp();
   const [url, setUrl] = useState(""),

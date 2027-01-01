@@ -206,3 +206,44 @@ test("independent Markdown imports on different days converge without conflict c
   assert.equal(conflicts, 0);
   assert.equal(value.items.length, 1);
 });
+test("Mac proxy mappings work for the eight built-in subscriptions without trusting arbitrary addresses", async (t) => {
+  const { fetchFeed } = require("../desktop/fetch-feed.cjs");
+  const presets = require("../desktop/feed-presets.json");
+  const { Readable } = require("node:stream");
+  const lookup = t.mock.method(
+    require("node:dns/promises"),
+    "lookup",
+    async () => [{ address: "198.18.0.8", family: 4 }],
+  );
+  const request = t.mock.method(
+    require("node:https"),
+    "get",
+    (u, options, resolve) => {
+      options.lookup(u.hostname, {}, (err, ip) => {
+        assert.ifError(err);
+        assert.equal(ip, "198.18.0.8");
+      });
+      const res = Readable.from([
+        Buffer.from(
+          "<rss><channel><item><title>Test</title><pubDate>2026-09-09T12:00:00Z</pubDate><link>https://example.org/a</link></item></channel></rss>",
+        ),
+      ]);
+      res.statusCode = 200;
+      resolve(res);
+      return { on() {} };
+    },
+  );
+  for (const [, url, topic] of presets)
+    assert.equal((await fetchFeed({ url, topic }, [])).length, 1);
+  for (const url of [
+    "https://www.solidot.org/other",
+    "https://www.solidot.org:8443/index.rss",
+    "https://example.org/custom",
+  ])
+    await assert.rejects(fetchFeed({ url, topic: "test" }, []));
+  lookup.mock.mockImplementation(async () => [
+    { address: "192.168.0.10", family: 4 },
+  ]);
+  await assert.rejects(fetchFeed({ url: presets[0][1], topic: "test" }, []));
+  assert.equal(request.mock.callCount(), presets.length);
+});

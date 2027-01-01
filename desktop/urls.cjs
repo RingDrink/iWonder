@@ -7,6 +7,7 @@ function feedUrl(input) {
   }
   if (
     url.protocol !== "https:" ||
+    url.port ||
     !url.hostname.includes(".") ||
     /^([0-9]+\.){3}[0-9]+$/.test(url.hostname) ||
     /\.(local|localhost|internal|home|lan)\.?$/i.test(url.hostname) ||

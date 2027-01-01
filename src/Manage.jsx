@@ -484,7 +484,7 @@ function Agents() {
   const { state, invoke, refresh, change, notice, lib, patch, update } =
     useApp();
   const [trusted, trust] = useState(false),
-    [canUpdate, allowUpdate] = useState(true);
+    [canUpdate, allowUpdate] = useState(false);
   const [name, setName] = useState(""),
     [allow, setAllow] = useState(false),
     [token, setToken] = useState("");
@@ -500,7 +500,7 @@ function Agents() {
       setName("");
       setAllow(false);
       trust(false);
-      allowUpdate(true);
+      allowUpdate(false);
       await refresh();
     }
   }

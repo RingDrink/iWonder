@@ -1,6 +1,9 @@
 const { isIP, BlockList } = require("node:net"),
   https = require("node:https"),
   dns = require("node:dns/promises");
+const presetUrls = new Set(
+  require("./feed-presets.json").map(([, url]) => url),
+);
 const special = new BlockList();
 for (const [address, bits] of [
   ["2001::", 23],
@@ -24,7 +27,7 @@ function target(input) {
     throw Error("非公开新闻地址");
   return u;
 }
-function safeAddress(ip, host) {
+function safeAddress(ip, host, href) {
   if (isIP(ip) === 6)
     return (
       /^[23][a-f0-9]{3}:/i.test(ip) &&
@@ -36,8 +39,11 @@ function safeAddress(ip, host) {
   // Some Mac network extensions map public hostnames into the benchmark range.
   // Accept these only for known publishers, with normal TLS hostname checks.
   if (a === 198 && (b === 18 || b === 19))
-    return /(^|\.)(blog\.google|googleapis\.com|techcrunch\.com|zaobao\.com(\.sg)?|zbstatic5\.com|bbc\.com|bbci\.co\.uk|ithome\.com|gcores\.com|gamesindustry\.biz|gnwcdn\.com|openai\.com|the-decoder\.com|anthropic\.com|claude\.com|ctfassets\.net|gcores\.com\.cn|wordpress\.com|theverge\.com|github\.com|githubassets\.com)$/i.test(
-      host,
+    return (
+      presetUrls.has(href) ||
+      /(^|\.)(blog\.google|googleapis\.com|techcrunch\.com|zaobao\.com(\.sg)?|zbstatic5\.com|bbc\.com|bbci\.co\.uk|ithome\.com|gcores\.com|gamesindustry\.biz|gnwcdn\.com|openai\.com|the-decoder\.com|anthropic\.com|claude\.com|ctfassets\.net|gcores\.com\.cn|wordpress\.com|theverge\.com|github\.com|githubassets\.com)$/i.test(
+        host,
+      )
     );
   return !(
     [0, 10, 127].includes(a) ||
@@ -54,8 +60,9 @@ async function publicResponse(u, signal, accept) {
   const answers = await dns.lookup(u.hostname, { all: true });
   signal.throwIfAborted();
   const selected =
-    answers.find((x) => x.family === 4 && safeAddress(x.address, u.hostname)) ||
-    answers.find((x) => safeAddress(x.address, u.hostname));
+    answers.find(
+      (x) => x.family === 4 && safeAddress(x.address, u.hostname, u.href),
+    ) || answers.find((x) => safeAddress(x.address, u.hostname, u.href));
   if (!selected) throw Error("不支持的网络地址");
   // Pin the checked address while keeping the hostname for TLS verification.
   const { address, family } = selected;
