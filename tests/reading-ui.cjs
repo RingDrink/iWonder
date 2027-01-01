@@ -75,17 +75,27 @@ module.exports = async function readingUI(browser) {
           id: "feed-media",
           url: "https://example.org/sounds/play/id",
           title: "旧节目",
+          summary: "A discussion of the Evening Horizon.",
+          reading: {
+            format: "音频介绍",
+            figures: [],
+            originalTitle: "The Listening Room",
+          },
           featured: true,
         },
         {
           ...story,
           id: "feed-preview",
           title: "旧摘要",
-          reading: { format: "仅摘要" },
+          reading: {
+            format: "仅摘要",
+            figures: [],
+            originalTitle: "Evening Horizon",
+          },
         },
         story,
       ],
-      library: { ...initial, saved: ["feed-media"] },
+      library: { ...initial, saved: ["feed-media", "feed-preview"] },
       models: [],
       queue: [],
       versions: [],
@@ -158,6 +168,33 @@ module.exports = async function readingUI(browser) {
       await p
         .locator("main")
         .evaluate((el) => el.scrollWidth === el.clientWidth),
+    );
+    await p.setViewportSize({ width: 1140, height: 780 });
+    await click("搜索内容");
+    const search = p.getByRole("searchbox");
+    await search.fill("evening horizon");
+    const titles = p.locator(".story h3");
+    await titles.first().waitFor();
+    assert.deepEqual(await titles.allTextContents(), ["旧摘要", "旧节目"]);
+    assert.equal(
+      await p
+        .locator(".story")
+        .first()
+        .getByText("Evening Horizon", { exact: true })
+        .count(),
+      1,
+    );
+    await click("旧摘要");
+    assert.match(
+      await p.locator(".readingNotice").innerText(),
+      /来源仅提供预览/,
+    );
+    await click("书架");
+    await search.fill("listening room");
+    await click("旧节目");
+    assert.match(
+      await p.locator(".readingNotice").innerText(),
+      /节目介绍，已移出推荐/,
     );
     assert.deepEqual(errors, []);
     console.log(

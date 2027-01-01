@@ -301,6 +301,13 @@ export function Row({ x }) {
         <h3>
           <button onClick={() => go(x.id)}>{x.title}</button>
         </h3>
+        {page.q?.trim() &&
+          x.reading?.originalTitle !== x.title &&
+          x.reading?.originalTitle
+            ?.toLowerCase()
+            .includes(page.q.trim().toLowerCase()) && (
+            <small>{x.reading.originalTitle}</small>
+          )}
         <p>
           <Marked text={x.summary} x={x} />
         </p>

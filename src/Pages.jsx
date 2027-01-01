@@ -450,13 +450,19 @@ export function Topics() {
     </>
   );
 }
+function titleFirst(query) {
+  const match = (x) =>
+    x.title.toLowerCase().includes(query) ||
+    !!x.reading?.originalTitle?.toLowerCase().includes(query);
+  return (a, b) => Number(match(b)) - Number(match(a));
+}
 export function Library() {
   const { lib, byId, page, editNote, update, saveFile, go } = useApp();
   const tab = page.tab || "文章收藏",
     q = page.q || "",
     notes = tab === "笔记";
-  const includes = (text) =>
-    text.toLowerCase().includes(q.trim().toLowerCase());
+  const query = q.trim().toLowerCase();
+  const includes = (text) => text?.toLowerCase().includes(query);
   const items = (
     tab === "已收录"
       ? lib.kept || []
@@ -471,8 +477,15 @@ export function Library() {
         (tab === "阅读历史" ||
           tab === "已收录" ||
           (tab === "文章收藏" ? x.kind !== "concept" : x.kind === "concept")) &&
-        includes(x.title + x.summary + x.body),
+        [
+          x.title,
+          x.reading?.originalTitle,
+          x.summary,
+          x.body,
+          x.translation,
+        ].some(includes),
     );
+  if (query) items.sort(titleFirst(query));
   return (
     <>
       <Head title="书架">
@@ -556,6 +569,7 @@ export function SearchPage() {
     .filter((x) =>
       [
         x.title,
+        x.reading?.originalTitle,
         x.english,
         ...(x.aliases || []),
         x.summary,
@@ -566,11 +580,7 @@ export function SearchPage() {
         ...x.topics,
       ].some((t) => t?.toLowerCase().includes(q)),
     )
-    .sort(
-      (a, b) =>
-        Number(b.title.toLowerCase().includes(q)) -
-        Number(a.title.toLowerCase().includes(q)),
-    );
+    .sort(titleFirst(q));
   return (
     <>
       <Back />
