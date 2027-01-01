@@ -24,7 +24,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "dependencies": {
     "he": "^2.0.0",
     "jsqr": "^1.4.0",

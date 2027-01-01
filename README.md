@@ -2,6 +2,8 @@
 
 iWonder 是一款本地优先的中文知识阅读器。可以刷订阅、读简报、查英文词、点击概念、写笔记，再把值得保留的内容收进书架。AI 可以随时打开。基础阅读不需要账号。
 
+[下载内测版](https://github.com/RingDrink/iWonder/releases) · [Apache 2.0](LICENSE)
+
 ## 第一次打开
 
 1. 点「发现」里的黑洞插图或标题。在正文点带虚线的「事件视界」，深入了解后逐层返回。选中文字可以批注或引用提问。
@@ -59,4 +61,6 @@ npm start
 
 `npm run pack` 构建当前桌面平台。移动端先运行 `npm run mobile`。Android Studio 打开 mobile/android。运行 `python scripts/ios.py` 后可用 Xcode 打开 mobile/ios。构建包内的第三方许可见 THIRD-PARTY.txt 和随附的资源许可。
 
-本版供本地内测使用，尚未选择项目对外发布许可证，未发布到公共仓库或应用商店。
+## 许可证
+
+iWonder 的项目代码采用 [Apache License 2.0](LICENSE)。第三方依赖与资源遵循各自的许可证，详见随包提供的 THIRD-PARTY.txt 和 [ECDICT 许可](public/ECDICT-LICENSE.txt)。
