@@ -3,7 +3,11 @@ const http = require("node:http");
 const { randomBytes, createHash, randomUUID } = require("node:crypto");
 const digest = (key) => createHash("sha256").update(key).digest("hex");
 function agent(store, refresh, port = 0) {
-  const list = () => store.get("grants") || [];
+  let local;
+  const list = () => [
+    ...(store.get("grants") || []),
+    ...(local ? [local] : []),
+  ];
   const server = http.createServer(async (req, res) => {
     function send(status, body) {
       res.writeHead(status, {
@@ -58,6 +62,18 @@ function agent(store, refresh, port = 0) {
   });
   server.requestTimeout = 15000;
   return {
+    localPublisher: (token) => {
+      local = token
+        ? {
+            id: "local-cli",
+            name: "Mac 供稿接口",
+            hash: digest(token),
+            read: false,
+            trusted: false,
+            update: false,
+          }
+        : undefined;
+    },
     info: () => ({
       url: server.listening
         ? "http://127.0.0.1:" + server.address().port + "/v1/items"
@@ -77,7 +93,7 @@ function agent(store, refresh, port = 0) {
       if (!name.trim() || name.length > 60) throw Error("请填写有效名称");
       const token = randomBytes(32).toString("base64url");
       store.set("grants", [
-        ...list(),
+        ...(store.get("grants") || []),
         {
           id: randomUUID(),
           name: name.trim(),
@@ -92,9 +108,10 @@ function agent(store, refresh, port = 0) {
     revoke: (id) =>
       store.set(
         "grants",
-        list().filter((g) => g.id !== id),
+        (store.get("grants") || []).filter((g) => g.id !== id),
       ),
     stop: () => {
+      local = undefined;
       if (server.listening) {
         server.close();
         server.closeAllConnections();

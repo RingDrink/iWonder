@@ -126,7 +126,42 @@ else {
     if (name && parsed?.format) throw Error("请通过本机文件选择器恢复备份");
     return preview(parsed);
   }
+  const publisher =
+    process.platform === "darwin" &&
+    require("./local-cli.cjs").localCli(
+      test ? app.getPath("userData") : app.getPath("home"),
+      app.getPath("userData"),
+      app.getAppPath().endsWith(".asar")
+        ? path.join(process.resourcesPath, "agent", "iwonder-cli.cjs")
+        : path.join(root, "scripts", "client.cjs"),
+    );
+  async function startPublisher() {
+    if (!publisher) throw Error("仅支持 Mac");
+    await api.start();
+    try {
+      api.localPublisher(publisher.start(Number(new URL(api.info().url).port)));
+      store.set("localPublisher", true);
+    } catch (e) {
+      if (!api.info().grants.length) api.stop();
+      throw e;
+    }
+  }
+  function stopPublisher() {
+    api.localPublisher(null);
+    store.set("localPublisher", false);
+    publisher.stop(true);
+  }
   const actions = {
+    startPublisher,
+    introducePublisher: async () => {
+      if (!api.info().grants.some((g) => g.id === "local-cli"))
+        throw Error("请先启用 Mac 供稿接口");
+      const message =
+        "请在我的 Mac 上运行 ~/.local/bin/iwonder 了解供稿接口。以后我说给 iWonder 供稿时，先用这个命令读取最新要求，再按接口提交。现在只检查连接，不投递、不创建定时任务。";
+      await shell.openExternal(
+        "grokbot://app/v1/prompt?text=" + encodeURIComponent(message),
+      );
+    },
     state,
     feed: async (spec) => require("./feeds.cjs").fetchFeed(spec, store.rows()),
     select: (items) => preview({ version: 1, items }, { owner: "rss" }),
@@ -163,7 +198,8 @@ else {
       return api.grant(name, read, trusted, update);
     },
     revoke: (id) => {
-      api.revoke(id);
+      if (publisher && id === "local-cli") stopPublisher();
+      else api.revoke(id);
       if (!api.info().grants.length) api.stop();
     },
     folder: async (clear) => {
@@ -203,6 +239,7 @@ else {
         );
         fs.writeFileSync(file, before, { flag: "wx", mode: 0o600 });
         svc.stopWatching();
+        if (publisher && store.get("localPublisher")) stopPublisher();
         store.restore(pending.backup);
         api.stop();
       } else {
@@ -366,6 +403,13 @@ else {
       };
       store.prune();
       api = agent(store, refresh, test ? 0 : 47831);
+      if (publisher && store.get("localPublisher")) {
+        try {
+          await startPublisher();
+        } catch (e) {
+          notice = "Mac 供稿接口未启动：" + e.message;
+        }
+      }
       if (api.info().grants.length)
         try {
           await api.start();
@@ -432,6 +476,13 @@ else {
     clearInterval(syncWatch);
     svc?.stopWatching();
     svc?.flushVault();
+    if (publisher && store?.get("localPublisher")) {
+      try {
+        publisher.stop();
+      } catch {
+        /* The next session rotates the key. */
+      }
+    }
     api?.stop();
     store?.close();
   });
