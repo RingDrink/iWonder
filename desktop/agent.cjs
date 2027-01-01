@@ -2,7 +2,7 @@ const { daily, ingest } = require("./intake.cjs");
 const http = require("node:http");
 const { randomBytes, createHash, randomUUID } = require("node:crypto");
 const digest = (key) => createHash("sha256").update(key).digest("hex");
-function agent(store, refresh, port = 0) {
+function agent(store, refresh, port = 0, onAdded) {
   let local;
   const list = () => [
     ...(store.get("grants") || []),
@@ -51,9 +51,15 @@ function agent(store, refresh, port = 0) {
       }
       const raw = Buffer.concat(parts).toString("utf8");
       if (auth()?.id !== g.id) return send(401, { error: "授权已撤销" });
-      const result = ingest(store, g, JSON.parse(raw));
+      const batch = JSON.parse(raw);
+      const result = ingest(store, g, batch);
       send(200, result);
       if (result.queued || result.added || result.updates) refresh();
+      if (result.added && onAdded)
+        onAdded(
+          batch.items.map((x) => x.id),
+          g.id,
+        );
     } catch (e) {
       send(400, {
         error: e instanceof SyntaxError ? "JSON 解析失败" : e.message,

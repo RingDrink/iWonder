@@ -184,6 +184,7 @@ async function suite() {
     await p.locator(".badge").waitFor({ state: "detached" });
     await resize(1300, 870);
     await click("Agent");
+    await p.getByText("独立授权 · 本机 MCP 或 HTTP").click();
     await p.getByLabel("Agent 名称", { exact: true }).fill("UI test");
     await p.getByLabel("信任此 Agent", { exact: false }).check();
     await click("生成授权");

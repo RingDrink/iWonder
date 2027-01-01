@@ -1498,3 +1498,76 @@ summary {
     display: none;
   }
 }
+.settings .prefCard {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px 20px;
+  margin: 12px 0;
+  min-width: 0;
+}
+.settings .prefCard > :first-child {
+  margin-top: 0;
+}
+.settings .prefCard > :last-child {
+  margin-bottom: 0;
+}
+.settings .prefCard > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.settings .prefCard small {
+  display: block;
+  line-height: 1.65;
+  margin: 5px 0;
+}
+.settings .prefCard .setting:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.settings .prefCard .chips {
+  margin: 12px 0;
+  max-height: 190px;
+  overflow: auto;
+}
+.settings .commandLine {
+  margin: 16px 0 8px;
+  padding: 8px 12px;
+  background: var(--wash);
+  border-radius: 9px;
+}
+.settings .modelLine {
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 16px;
+}
+.settings .modelLine label.modelField {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--dim);
+}
+.settings .modelField select {
+  max-width: 100%;
+  margin: 0;
+  color: var(--ink);
+  min-height: 38px;
+}
+.settings .modelLine button {
+  min-height: 38px;
+  margin-left: auto;
+}
+.settings .setting > select {
+  margin-left: 14px;
+}
+@media (max-width: 600px) {
+  .settings .prefCard {
+    padding: 14px;
+  }
+  .settings .modelLine button {
+    margin-left: 0;
+  }
+}

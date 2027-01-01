@@ -239,6 +239,8 @@ function openStore(path, seed) {
       set("vaultHistory", {});
       set("queue", []);
       set("trustedFolder", false);
+      set("fetchCovers", false);
+      set("autoTerms", false);
       set("sync", null);
       set("cloud", null);
       set("syncBase", null);

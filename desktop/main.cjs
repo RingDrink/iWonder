@@ -51,21 +51,38 @@ else {
       return [];
     }
   }
-  const state = () => ({
-    ...store.snapshot(),
-    ...svc.expose(),
-    cloud: account.info(),
-    active: store.get("active"),
-    agent: {
-      ...api.info(),
-      tool: app.getAppPath().endsWith(".asar")
-        ? path.join(path.dirname(app.getAppPath()), "agent", "iwonder-mcp.cjs")
-        : path.join(root, "scripts", "mcp.cjs"),
-    },
-    folder: folder(),
-    files: incoming(),
-    notice,
-  });
+  const state = () => {
+    const enabled = store.get("fetchCovers") === true;
+    publicNews = new Set(
+      enabled
+        ? store
+            .publicRows()
+            .filter((x) => x.kind === "event" && x.url && !x.image)
+            .map((x) => x.url)
+        : [],
+    );
+    return {
+      fetchCovers: enabled,
+      autoTerms: store.get("autoTerms") === true,
+      ...store.snapshot(),
+      ...svc.expose(),
+      cloud: account.info(),
+      active: store.get("active"),
+      agent: {
+        ...api.info(),
+        tool: app.getAppPath().endsWith(".asar")
+          ? path.join(
+              path.dirname(app.getAppPath()),
+              "agent",
+              "iwonder-mcp.cjs",
+            )
+          : path.join(root, "scripts", "mcp.cjs"),
+      },
+      folder: folder(),
+      files: incoming(),
+      notice,
+    };
+  };
   async function saveAs(defaultPath, content) {
     const { filePath } = await dialog.showSaveDialog(win, { defaultPath });
     if (!filePath) return false;
@@ -151,25 +168,18 @@ else {
     store.set("localPublisher", false);
     publisher.stop(true);
   }
+  const readCover = require("./covers.cjs").covers(
+    path.join(app.getPath("userData"), "covers-v1"),
+  );
+  let publicNews = new Set();
   const actions = {
-    async cachedCover(url) {
-      if (typeof url !== "string" || url.length > 2048) return null;
-      const key = require("node:crypto")
-        .createHash("sha256")
-        .update(url)
-        .digest("hex");
-      const file = path.join(
-        app.getPath("userData"),
-        "covers-v1",
-        key + ".jpg",
-      );
-      try {
-        const data = await fs.promises.readFile(file);
-        return "data:image/jpeg;base64," + data.toString("base64");
-      } catch {
-        return null;
-      }
-    },
+    cachedCover: (url) =>
+      readCover(
+        url,
+        () => store.get("fetchCovers") === true && publicNews.has(url),
+      ),
+    fetchCovers: (enabled) => store.set("fetchCovers", enabled === true),
+    autoTerms: (enabled) => store.set("autoTerms", enabled === true),
     startPublisher,
     setLocalAutoCollect: (enabled) => api.setLocalAutoCollect(enabled),
     introducePublisher: async () => {
@@ -206,6 +216,7 @@ else {
     remove: (id) => {
       const m = configs();
       delete m[id];
+      if (id === "codex") store.set("autoTerms", false);
       store.set("models", m);
       if (store.get("active") === id)
         store.set("active", Object.keys(m)[0] || null);
@@ -267,7 +278,16 @@ else {
           JSON.stringify(pending.plan)
         )
           throw Error("内容有更新，请重新预览");
-        store.put(pending.data, pending.owner, pending.allowUpdate);
+        const saved = store.put(
+          pending.data,
+          pending.owner,
+          pending.allowUpdate,
+        );
+        if (pending.queue && saved.added)
+          svc.addTerms(
+            pending.data.items.map((x) => x.id),
+            pending.owner,
+          );
         if (pending.keep)
           svc.actions.save({
             kept: [
@@ -421,7 +441,7 @@ else {
         return res;
       };
       store.prune();
-      api = agent(store, refresh, test ? 0 : 47831);
+      api = agent(store, refresh, test ? 0 : 47831, svc.addTerms);
       if (publisher && store.get("localPublisher")) {
         try {
           await startPublisher();

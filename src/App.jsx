@@ -25,6 +25,7 @@ import {
   ArrowRight,
   MessageCircle,
 } from "lucide-react";
+import terms from "../desktop/terms.cjs";
 import { C, Icon } from "./shared";
 import { Discover, Topics, Library, SearchPage } from "./Pages";
 import { Reader, NoteEditor, Peek } from "./Reader";
@@ -80,7 +81,10 @@ function App() {
       api?.systemDark?.() ?? matchMedia("(prefers-color-scheme: dark)").matches,
   );
   const page = stack.at(-1);
-  const items = state?.items || [];
+  const items = useMemo(
+    () => terms.linkNews(state?.items || []),
+    [state?.items],
+  );
   const lib = state?.library;
   const dark = lib?.theme === "night" || (lib?.theme === "auto" && system);
   const byId = useMemo(() => new Map(items.map((x) => [x.id, x])), [items]);

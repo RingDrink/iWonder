@@ -314,6 +314,54 @@ function services({
       notify("资料库目录暂时不可用，请手动扫描");
     }
   }
+  // Only accepted public submissions may enter background processing.
+  const pendingTerms = new Map();
+  let processing = false;
+  async function addTerms(ids, owner) {
+    if (!store.get("autoTerms") || !codex()) return;
+    for (const id of ids) pendingTerms.set(id, owner);
+    if (processing) return;
+    processing = true;
+    try {
+      const { cards, requestTerms } = require("./glossary.cjs");
+      while (pendingTerms.size && store.get("autoTerms") && codex()) {
+        const rows = store.publicRows();
+        const news = rows.filter(
+          (x) =>
+            x.kind === "event" &&
+            pendingTerms.has(x.id) &&
+            store.owner(x.id) === pendingTerms.get(x.id),
+        );
+        pendingTerms.clear();
+        const c = codex();
+        for (let i = 0; i < news.length; i += 52) {
+          if (!store.get("autoTerms") || !codex()) break;
+          const part = news.slice(i, i + 52);
+          try {
+            const answer = await chatgpt({
+              model: c.model,
+              effort: selectedEffort(c),
+              messages: requestTerms(part, rows),
+            });
+            if (!store.get("autoTerms") || !codex()) break;
+            const current = store.publicRows();
+            const items = cards(answer, part, current, c.model);
+            if (items.length) {
+              store.put({ version: 1, items }, "auto-terms", false);
+              rows.push(...items);
+              refresh("已补充 " + items.length + " 个概念");
+            }
+          } catch (e) {
+            refresh("新闻已收录，概念补充失败：" + e.message);
+          }
+        }
+      }
+    } catch (e) {
+      refresh("新闻已收录，概念补充失败：" + e.message);
+    } finally {
+      processing = false;
+    }
+  }
   const actions = {
     save,
     run,
@@ -459,6 +507,7 @@ function services({
   };
   return {
     actions,
+    addTerms,
     expose,
     flushVault,
     autoFolder,
