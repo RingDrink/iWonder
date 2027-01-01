@@ -61,7 +61,7 @@ export function useCover(x, thumbnail = false) {
     return () => {
       active = false;
     };
-  }, [key, media, x?.image, thumbnail]);
+  }, [key, media, x?.reading?.figures?.[0]?.hash, x?.image, thumbnail]);
   if (!show) return null;
   const src = loaded && loaded.key === (key || x.image) ? loaded.src : null;
   return {

@@ -49,6 +49,7 @@ module.exports = async function readingUI(browser) {
       url: "https://example.org/story",
       summary: "日出与日落。",
       kind: "event",
+      rssSource: true,
       body: paragraphs.join("\n\n"),
       topics: ["科学"],
       links: [],
@@ -56,7 +57,8 @@ module.exports = async function readingUI(browser) {
       reading: {
         format: "原文",
         key: "example",
-        figures: [{ after: 1, alt: "sky", width: 480, height: 320 }],
+        figures: [],
+        gaps: [{ after: 1, slot: 0, alt: "sky" }],
         roles: {
           0: "heading",
           1: "caption",
@@ -97,8 +99,18 @@ module.exports = async function readingUI(browser) {
       ({ state, image }) => {
         window.iw = {
           listen: () => () => {},
-          call: async (name) =>
-            name === "state" ? state : name === "readingImage" ? image : true,
+          call: async (name, id) => {
+            if (name === "loadReading") {
+              const item = state.items.find((x) => x.id === id);
+              item.reading = {
+                ...item.reading,
+                figures: [{ after: 1, alt: "sky", width: 480, height: 320 }],
+                gaps: undefined,
+              };
+            }
+            if (name === "state") return structuredClone(state);
+            return name === "readingImage" ? image : true;
+          },
         };
       },
       { state, image },
@@ -110,7 +122,10 @@ module.exports = async function readingUI(browser) {
     assert.equal(await p.locator(".lead h2 button").innerText(), story.title);
     assert.equal(await p.locator(".story").count(), 0);
     await p.locator(".lead h2 button").click();
+    assert.equal(await p.locator("figcaption .translated").innerText(), "日出");
+    await click("重试缺失插图");
     await p.locator(".readingFigure img").waitFor();
+    assert.equal(await p.locator(".figureGap").count(), 0);
     assert.equal(await p.locator("figcaption .translated").innerText(), "日出");
     await click("放大图片 · sky");
     await click("查看细节");

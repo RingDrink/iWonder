@@ -7,7 +7,11 @@ function mediaPage(url = "", title = "", body = "") {
     if (
       /^(?:www\.)?(?:youtu\.be|youtube\.com|podcasts\.apple\.com|xiaoyuzhoufm\.com)$/.test(
         u.hostname,
-      )
+      ) ||
+      (u.hostname === "open.spotify.com" &&
+        /^\/(?:intl-[a-z]+\/)?(?:episode|show)\//i.test(u.pathname)) ||
+      (/^(?:www\.)?ximalaya\.com$/.test(u.hostname) &&
+        /^\/(?:sound|album)\//.test(u.pathname))
     )
       return true;
     path = u.pathname;

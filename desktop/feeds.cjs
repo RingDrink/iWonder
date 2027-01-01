@@ -130,7 +130,13 @@ function parseFeed(
     }
     stack.pop();
   });
-  parser.write(xml).close();
+  // A stray backspace in a publisher's CDATA should not break every story.
+  // Preserve XML whitespace and leave markup, entities and DTD checks to saxes.
+  parser
+    .write(
+      xml.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, " "),
+    )
+    .close();
   const terms = existing.filter((x) => x.kind === "concept");
   const seen = new Set();
   const items = [];

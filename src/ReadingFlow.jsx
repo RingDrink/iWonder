@@ -182,16 +182,23 @@ export function ReadingFlow({
   mode,
   endnotes,
   used,
+  fetching,
+  retryImages,
 }) {
   const context = useApp();
   const { page } = context;
   const { reading } = x;
   const groups = new Map();
-  reading?.figures.forEach((f, i) => {
+  function insert(f, index) {
     const after = Math.min(f.after, paragraphs.length);
     if (!groups.has(after)) groups.set(after, []);
-    groups.get(after).push(i);
-  });
+    groups.get(after).push({ f, index });
+  }
+  reading?.figures?.forEach(insert);
+  for (const gap of reading?.gaps || []) insert(gap);
+  if (reading?.gaps?.length)
+    for (const group of groups.values())
+      group.sort((a, b) => a.f.slot - b.f.slot);
   const body = [],
     tail = [];
   for (let i = 0; i <= paragraphs.length; i++) {
@@ -239,15 +246,36 @@ export function ReadingFlow({
     );
     const figures = groups.get(i) || [];
     const caption = role === "caption" && figures.length;
-    const pictures = figures.map((index) => (
-      <ReadingFigure
-        key={reading.key + "-" + index}
-        reading={reading}
-        index={index}
-      >
-        {caption && index === figures.at(-1) ? pair : null}
-      </ReadingFigure>
-    ));
+    const pictures = figures.map(({ f, index }, j) => {
+      const label = caption && j === figures.length - 1 ? pair : null;
+      if (index === undefined)
+        return (
+          <figure key={"gap-" + f.slot} className="readingFigure">
+            <div className="figureGap">
+              <small>{f.alt || "原文插图"}</small>
+              {fetching ? (
+                <small>正在加载…</small>
+              ) : retryImages ? (
+                <button className="link" onClick={retryImages}>
+                  重试缺失插图
+                </button>
+              ) : (
+                <small>插图未缓存，可在原文查看</small>
+              )}
+            </div>
+            {label && <figcaption>{label}</figcaption>}
+          </figure>
+        );
+      return (
+        <ReadingFigure
+          key={reading.key + "-" + (f.hash || index)}
+          reading={reading}
+          index={index}
+        >
+          {label}
+        </ReadingFigure>
+      );
+    });
     if (pictures.length > 1 && !caption)
       out.push(
         <div className="readingGallery" key={"gallery-" + i}>

@@ -10,9 +10,38 @@ function extract(html, url) {
   const roots = [],
     main = [],
     fallback = [];
+  let gatedSection = false,
+    episode = false;
   function scan(n, level = 0) {
+    if (n.tagName === "script" && attr(n, "type") === "application/ld+json") {
+      try {
+        const root = JSON.parse(n.childNodes[0].value);
+        for (const article of [root].flat()) {
+          // Don't drop articles just because an audio player is embedded.
+          if (
+            [article?.["@type"]]
+              .flat()
+              .some((t) => /^(PodcastEpisode|RadioEpisode|TVEpisode)$/.test(t))
+          )
+            episode = true;
+          if (
+            /^(?:www\.)?archdaily\.com$/.test(host) &&
+            article?.isAccessibleForFree === true &&
+            [article.hasPart]
+              .flat()
+              .some(
+                (part) =>
+                  part?.isAccessibleForFree === false &&
+                  part.cssSelector === ".gated-content",
+              )
+          )
+            gatedSection = true;
+        }
+      } catch {}
+    }
     if (
       level > 110 ||
+      cls(n).includes("gated-content") ||
       /^(nav|footer|script|style|aside|template|noscript|form|button|iframe|svg)$/.test(
         n.tagName,
       )
@@ -58,6 +87,7 @@ function extract(html, url) {
     seen = new Set();
   let stopped = false,
     restricted = false,
+    placeholder = false,
     incomplete = false;
   const skip = (n) =>
     /^(script|style|nav|header|footer|aside|iframe|button|form|svg|template|noscript|audio|video|dialog)$/.test(
@@ -69,7 +99,9 @@ function extract(html, url) {
       attr(n, "data-block"),
     ) ||
     /^(related-products|content-placeholder)$/.test(attr(n, "id")) ||
-    cls(n).includes("app-explore-related-subjects") ||
+    cls(n).some(
+      (c) => c === "app-explore-related-subjects" || c === "gated-content",
+    ) ||
     (n.tagName === "figure" && cls(n).includes("video")) ||
     cls(n).some((c) =>
       /^(?:widget-related-articles|author-box|in-article-newsletter|tag-list|tougao-user)$/.test(
@@ -171,11 +203,8 @@ function extract(html, url) {
   }
   function visit(n, d = 0, inside = false, role) {
     if (stopped || d > 110) return;
-    if (
-      cls(n).includes("app-access-wall") ||
-      attr(n, "id") === "content-placeholder"
-    )
-      incomplete = true;
+    if (cls(n).includes("app-access-wall")) incomplete = true;
+    if (attr(n, "id") === "content-placeholder") placeholder = true;
     if (skip(n)) return;
     if (n.tagName === "figure") {
       const credit = findCredit(n);
@@ -342,7 +371,18 @@ function extract(html, url) {
   if (!imgs.length || host === "aeon.co")
     photo(candidates(html, url)[0], "", 0);
   if (/^abstract$/i.test(ps[0]) && ps.length <= 2) incomplete = true;
-  const video = mediaPage(url, "", ps.join("\n"));
-  return { ps, imgs, roles, video, restricted, incomplete };
+  const video = episode || mediaPage(url, "", ps.join("\n"));
+  // A loader alone doesn't mean a paywall. ArchDaily identifies articles
+  // with an accessible introduction and a separate gated part in JSON-LD.
+  const publicIntro = placeholder && gatedSection && !restricted && !incomplete;
+  return {
+    ps,
+    imgs,
+    roles,
+    video,
+    restricted,
+    incomplete: incomplete || publicIntro,
+    publicIntro,
+  };
 }
 module.exports = { extract };

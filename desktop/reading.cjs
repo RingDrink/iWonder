@@ -81,7 +81,20 @@ function library(dir, { get = require("./covers.cjs").get, nativeImage } = {}) {
       summary: summary || x.summary,
       body,
       translation,
-      reading: { key, figures, format, credit, roles, originalTitle: x.title },
+      reading: {
+        key,
+        figures,
+        format,
+        credit,
+        roles,
+        originalTitle: x.title,
+        // The renderer only needs the gaps in the layout, never their URLs.
+        gaps: v.remaining?.map(({ after, slot, alt }) => ({
+          after,
+          slot,
+          alt,
+        })),
+      },
     };
   }
   function decorate(items) {
@@ -129,17 +142,37 @@ function library(dir, { get = require("./covers.cjs").get, nativeImage } = {}) {
   }
   async function save(x, data, images, allow = () => true) {
     await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
-    const figures = [];
-    const seen = new Set();
-    for (const { bytes, after, type, alt, width, height, credit } of images) {
+    const figures = [...(data.figures || [])];
+    const seen = new Set(figures.map((f) => f.hash));
+    for (const {
+      bytes,
+      after,
+      type,
+      alt,
+      width,
+      height,
+      credit,
+      slot,
+    } of images) {
       const digest = hash(bytes);
       if (seen.has(digest)) continue;
       seen.add(digest);
       await fs.promises.writeFile(path.join(dir, digest), bytes, {
         mode: 0o600,
       });
-      figures.push({ after, type, alt, hash: digest, width, height, credit });
+      figures.push({
+        after,
+        type,
+        alt,
+        hash: digest,
+        width,
+        height,
+        credit,
+        slot,
+        size: bytes.length,
+      });
     }
+    if (data.figures) figures.sort((a, b) => a.slot - b.slot);
     const key = keyOf(x),
       entry = { ...data, figures };
     const temp = file(key) + ".partial";
@@ -168,25 +201,33 @@ function library(dir, { get = require("./covers.cjs").get, nativeImage } = {}) {
   async function download(x, allow, onText) {
     if (!allow()) throw Error("此条目不是公开订阅");
     const current = load(x);
-    if (current.reading && current.reading.format !== "仅摘要") return;
     const signal = AbortSignal.timeout(30000);
+    if (
+      current.reading &&
+      (current.reading.gaps?.length || current.reading.format !== "仅摘要")
+    ) {
+      const cached = loaded.get(keyOf(x));
+      if (cached.remaining?.length)
+        await downloadFigures(x, cached, allow, signal);
+      return;
+    }
     const page = await get(x.url, "article", signal);
     if (!allow()) throw Error("订阅已变更");
-    const { ps, imgs, video, restricted, incomplete, roles } = extract(
-      page.bytes.toString(),
-      page.url,
-    );
+    const { ps, imgs, video, restricted, incomplete, roles, publicIntro } =
+      extract(page.bytes.toString(), page.url);
     const body = ps.join("\n\n");
+    const keepIntro =
+      publicIntro && !current.reading && body.length > plain(x.body).length;
     if (
       video ||
       restricted ||
-      incomplete ||
+      (incomplete && !keepIntro) ||
       !ps.length ||
       !substantial(body, x.body)
     ) {
       // A preview is still searchable. Never replace a complete RSS payload
       // with the login page, a player description or a clipped web article.
-      if (!current.reading && (video || x.body.length < 600)) {
+      if (!current.reading && (video || publicIntro || x.body.length < 600)) {
         await save(
           x,
           { body: x.body, format: video ? "节目介绍" : "仅摘要" },
@@ -198,25 +239,44 @@ function library(dir, { get = require("./covers.cjs").get, nativeImage } = {}) {
       throw Error("来源没有提供更完整的正文，已保留订阅内容。");
     }
     if (body.length > 120000) throw Error("正文过长，请在来源网站阅读");
-    const data = { body, roles, format: "原文" };
+    // Commit missing positions with the text. If the app quits before the
+    // last image arrives, reopening can resume without replacing the text.
+    const data = {
+      body,
+      roles,
+      format: keepIntro ? "仅摘要" : "原文",
+      remaining: imgs.map(([after, url, alt, credit], slot) => ({
+        after,
+        url,
+        alt,
+        credit,
+        slot,
+      })),
+    };
     await save(x, data, [], allow);
     if (!imgs.length) return;
     onText?.();
+    await downloadFigures(x, data, allow, signal);
+  }
+  async function downloadFigures(x, data, allow, signal) {
     // A slow CDN should neither delay the text nor reorder its illustrations.
     const images = [];
-    let total = 0,
+    const remaining = [...data.remaining];
+    let total = (data.figures || []).reduce((n, f) => n + f.size, 0),
       cursor = 0;
     async function worker() {
       while (
-        cursor < imgs.length &&
+        cursor < remaining.length &&
         !signal.aborted &&
         total < 12000000 &&
         allow()
       ) {
         const i = cursor++;
-        const [after, url, alt, credit] = imgs[i];
+        const { after, url, alt, credit, slot } = remaining[i];
         try {
           const { bytes } = await get(url, "illustration", signal);
+          // A permanently unsupported or oversized asset isn't retryable.
+          remaining[i] = null;
           const type = typeOf(bytes);
           if (!type || total + bytes.length > 12000000) continue;
           const { width, height } = dimensions(bytes, type, nativeImage);
@@ -228,7 +288,7 @@ function library(dir, { get = require("./covers.cjs").get, nativeImage } = {}) {
           )
             continue;
           total += bytes.length;
-          images[i] = { after, bytes, type, alt, width, height, credit };
+          images[i] = { after, bytes, type, alt, width, height, credit, slot };
         } catch {
           // Missing images never invalidate a readable article.
         }
@@ -236,7 +296,14 @@ function library(dir, { get = require("./covers.cjs").get, nativeImage } = {}) {
     }
     await Promise.all([worker(), worker(), worker()]);
     if (!allow()) throw Error("订阅已变更");
-    if (images.length) await save(x, data, images.filter(Boolean), allow);
+    const failed = total >= 12000000 ? [] : remaining.filter(Boolean);
+    if (failed.length !== remaining.length)
+      await save(
+        x,
+        { ...data, remaining: failed.length ? failed : undefined },
+        images.filter(Boolean),
+        allow,
+      );
   }
   async function fetchArticle(x, allow, onText) {
     const key = keyOf(x);

@@ -1731,6 +1731,16 @@ summary {
   background: var(--rail);
   margin: auto;
 }
+.prose .figureGap {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  padding: 1em;
+  gap: 0.5em;
+  background: var(--rail);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
 .app .prose .readingFigure > button img {
   aspect-ratio: auto;
   max-width: 100%;

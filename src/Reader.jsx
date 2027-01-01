@@ -549,6 +549,7 @@ export function Reader({ x }) {
                 x.rssSource &&
                 !mobile &&
                 !offline &&
+                !reading?.gaps?.length &&
                 !fetching && (
                   <button className="soft" onClick={fetchArticle}>
                     {preview ? "重试加载正文" : "加载图文正文"}
@@ -600,7 +601,7 @@ export function Reader({ x }) {
             {english && !translation && (
               <button
                 className="link"
-                disabled={!!busy || fetching}
+                disabled={!!busy || (fetching && !fullRead)}
                 onClick={() =>
                   state.active ? translate() : go("ai", "settings")
                 }
@@ -678,7 +679,19 @@ export function Reader({ x }) {
           </div>
         ) : (
           <ReadingFlow
-            {...{ x, paragraphs, roles, chinese, mode, endnotes, used }}
+            {...{
+              x,
+              paragraphs,
+              roles,
+              chinese,
+              mode,
+              endnotes,
+              used,
+              fetching,
+            }}
+            retryImages={
+              feed && x.rssSource && !offline && !mobile ? fetchArticle : null
+            }
           />
         )}
         {original && (

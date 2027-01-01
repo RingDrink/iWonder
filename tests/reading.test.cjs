@@ -26,6 +26,26 @@ test("reading identifies source previews and video descriptions", () => {
     ).video,
     true,
   );
+  const player =
+    '<article><audio controls src="/sound.mp3"></audio><p>Story about the sky.</p></article>';
+  const page = (kind) =>
+    extract(
+      '<script type="application/ld+json">{"@type":"' +
+        kind +
+        '"}</script>' +
+        player,
+      "https://paper.example/sky",
+    );
+  assert.equal(page("PodcastEpisode").video, true);
+  assert.equal(page("Article").video, false);
+  assert.equal(
+    extract(player, "https://open.spotify.com/episode/123").video,
+    true,
+  );
+  assert.equal(
+    extract(player, "https://www.ximalaya.com/sound/789").video,
+    true,
+  );
 });
 test("reading cache survives restart, stays local, and drops access for removed or edited entries", async (t) => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "reading-"));
@@ -116,6 +136,23 @@ test("Atom enclosure links do not replace the article and XHTML paragraph bounda
   assert.equal(articles.length, 1);
   assert.equal(articles[0].url, "https://paper.example/story");
   assert.equal(articles[0].body, "One two.\n\nThree.");
+});
+test("RSS ignores illegal XML control characters in prose without relaxing structural checks", () => {
+  const feed = (xml) => parseFeed(xml, "https://paper.example/rss", "科学");
+  const xml =
+    "<rss><channel>" +
+    item(
+      "first",
+      "<description><![CDATA[Word.\x08 Sound?\n\nNext \x08line 🌤]]></description>",
+    ) +
+    item("second", "<description>More\twords</description>") +
+    "</channel></rss>";
+  assert.deepEqual(
+    feed(xml).map((x) => x.body),
+    ["Word. Sound?\n\nNext line 🌤", "More words"],
+  );
+  assert.throws(() => feed("<!DOCTYPE rss>" + xml), /DTD/);
+  assert.throws(() => feed(xml.replace("</channel>", "</other>")));
 });
 test("old programme descriptions and restricted previews stay out of discovery and digest even when pinned", () => {
   const row = {
@@ -217,6 +254,46 @@ const story = {
   url: "https://paper.example/story",
   body: "One line",
 };
+test("a loader is not a paywall, but an explicitly partial ArchDaily article keeps its public lead and photos as a preview", async (t) => {
+  const lead = "Public introduction to the projects. ".repeat(14).trim();
+  const markup =
+    '<article class="afd-post-content"><p>' +
+    lead +
+    '</p><img src="/hero.jpg"><div id="content-placeholder"><img src="/loader.gif"></div></article>' +
+    "<h2>Image gallery</h2>";
+  const url = "https://www.archdaily.com/example";
+  const plain = extract(markup, url);
+  assert(!plain.incomplete);
+  assert.equal(plain.imgs.length, 1);
+  const schema =
+    '<script type="application/ld+json">' +
+    JSON.stringify({
+      isAccessibleForFree: true,
+      hasPart: [
+        {
+          isAccessibleForFree: false,
+          cssSelector: ".gated-content",
+        },
+      ],
+    }) +
+    "</script>";
+  const x = { ...story, url };
+  const local = scratchLibrary(t, {
+    get: async (url, kind) => ({
+      url,
+      bytes:
+        kind === "article"
+          ? Buffer.from(schema + markup)
+          : Buffer.from([255, 216, 255, 1]),
+    }),
+  });
+  await local.fetchArticle(x, () => true);
+  const [row] = local.decorate([x]);
+  assert.equal(row.body, lead);
+  assert.equal(row.reading.format, "仅摘要");
+  assert.equal(row.reading.figures.length, 1);
+  assert.equal(local.recommend(x), false);
+});
 test("public article is readable before delayed images, preserves original order and coalesces duplicate opens", async (t) => {
   let release;
   const slow = new Promise((resolve) => {
@@ -302,6 +379,59 @@ test("programme pages, access walls and revoked sources never yield fake article
     /订阅已变更/,
   );
   assert.equal(local.decorate([story])[0].reading, undefined);
+});
+test("retry after restart fills only missing figures without changing the text or its captions", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "iw-offline-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const hits = [];
+  let online = false;
+  async function get(url, kind) {
+    hits.push(new URL(url).pathname);
+    if (kind === "article")
+      return {
+        url,
+        bytes: Buffer.from(
+          "<article><p>" +
+            "Text. ".repeat(65) +
+            '</p><figure><img src="/first?key=private" alt="Earlier"><figcaption>Caption</figcaption></figure>' +
+            '<img src="/second" alt="Later"></article>',
+        ),
+      };
+    const first = url.includes("first");
+    if (first && !online) throw Error("connection lost");
+    return { bytes: Buffer.from([255, 216, 255, first ? 1 : 2]) };
+  }
+  const first = library(dir, { get });
+  await first.fetchArticle(story, () => true);
+  const [before] = first.decorate([story]);
+  assert.deepEqual(before.reading.gaps, [
+    { after: 1, slot: 0, alt: "Earlier" },
+  ]);
+  assert(!JSON.stringify(before).includes("key=private"));
+  assert.equal(before.reading.figures[0].alt, "Later");
+  online = true;
+  const restart = library(dir, { get });
+  await assert.rejects(
+    restart.fetchArticle(story, () => false),
+    /公开订阅/,
+  );
+  await restart.fetchArticle(story, () => true);
+  await restart.fetchArticle(story, () => true);
+  assert.deepEqual(hits, ["/story", "/first", "/second", "/first"]);
+  const [after] = library(dir).decorate([story]);
+  assert.equal(after.body, before.body);
+  assert.deepEqual(after.reading.roles, before.reading.roles);
+  assert.equal(after.reading.gaps, undefined);
+  assert.deepEqual(
+    after.reading.figures.map((x) => x.alt),
+    ["Earlier", "Later"],
+  );
+  assert.equal(after.reading.figures[1].hash, before.reading.figures[0].hash);
+  assert(
+    !fs
+      .readFileSync(path.join(dir, after.reading.key + ".json"), "utf8")
+      .includes("key=private"),
+  );
 });
 test("Chinese publishers support loose paragraphs, linked text and lazy images without related links", () => {
   const { ps } = extract(
