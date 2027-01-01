@@ -36,6 +36,10 @@ else {
   const configs = () => store.get("models") || {};
   const today = () => new Date().toLocaleDateString("sv-SE");
   const folder = () => store.get("folder");
+  const trialDir = path.join(
+    test ? app.getPath("userData") : app.getPath("home"),
+    "iWonder-Inbox",
+  );
   function incoming(limit = 100) {
     if (!folder()) return [];
     try {
@@ -63,6 +67,7 @@ else {
         : path.join(root, "scripts", "mcp.cjs"),
     },
     folder: folder(),
+    trialFolder: folder() === trialDir,
     files: incoming(),
     notice,
   });
@@ -165,6 +170,45 @@ else {
     revoke: (id) => {
       api.revoke(id);
       if (!api.info().grants.length) api.stop();
+    },
+    grokTrial: async (copy) => {
+      if (process.platform !== "darwin") throw Error("请在 Mac 上试投");
+      if ((folder() && folder() !== trialDir) || store.get("trustedFolder"))
+        throw Error("请先在离线投递中断开其他目录或关闭自动收录。");
+      await fs.promises.mkdir(trialDir, { recursive: true, mode: 0o700 });
+      if (!(await fs.promises.lstat(trialDir)).isDirectory())
+        throw Error("试投需要独立文件夹，请检查 ~/iWonder-Inbox。");
+      const id = "grok-" + Date.now();
+      const prompt = `请为 iWonder 试投一次。写一篇约 100 字的原创中文科普，解释傍晚的影子为什么更长。替换摘要和正文，格式为 {"version":1,"items":[{"id":"${id}","kind":"article","title":"傍晚的影子为什么更长？","summary":"一句话摘要","body":"正文","topics":["物理学"],"source":"Grok Bot 试投","links":[]}]}。若已有写入我这台 Mac 的权限，请仅在 Mac 的 ~/iWonder-Inbox/ 新建 ${id}.json，UTF-8，不覆盖文件。没有该权限则直接返回纯 JSON。不要新增权限、修改例程或发给其他人。`;
+      if (!folder()) {
+        store.set("folder", trialDir);
+        store.set("trustedFolder", false);
+        store.set("seenFolder", {});
+      }
+      if (copy) require("electron").clipboard.writeText(prompt);
+      else
+        await shell.openExternal(
+          "grokbot://app/v1/prompt?text=" + encodeURIComponent(prompt),
+        );
+      return true;
+    },
+    grokPreview: (raw) => {
+      if (typeof raw !== "string" || raw.length > 40000)
+        throw Error("请粘贴一篇试稿。");
+      let data;
+      try {
+        data = JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""));
+      } catch {
+        throw Error("请复制 Bot 返回的完整 JSON。");
+      }
+      if (
+        data?.version !== 1 ||
+        data.format ||
+        !Array.isArray(data.items) ||
+        data.items.length !== 1
+      )
+        throw Error("试投仅接收一篇 iWonder 稿件。");
+      return preview(data, { owner: "grok-trial", allowUpdate: false });
     },
     folder: async (clear) => {
       if (clear) {

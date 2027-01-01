@@ -43,6 +43,45 @@ async function run() {
     }, inbox);
     await p.locator("nav .settings").click();
     await click("Agent");
+    if (process.platform === "darwin") {
+      await app.evaluate(({ shell }) => {
+        shell.openExternal = async (url) => {
+          global.trialUrl = url;
+        };
+      });
+      await click("打开 Grok Bot");
+      await p.getByText("查看投递", { exact: true }).waitFor();
+      const url = new URL(await app.evaluate(() => global.trialUrl));
+      assert.equal(
+        url.protocol + "//" + url.host + url.pathname,
+        "grokbot://app/v1/prompt",
+      );
+      const prompt = url.searchParams.get("text");
+      assert(prompt.length <= 1000);
+      const sample = JSON.parse(prompt.match(/\{"version":1.*\}/)[0]);
+      const trial = await state();
+      assert.equal(trial.folder, path.join(profile, "iWonder-Inbox"));
+      assert.equal(trial.trustedFolder, false);
+      const name = sample.items[0].id + ".json";
+      fs.writeFileSync(path.join(trial.folder, name), JSON.stringify(sample));
+      await p.getByText("Bot 无法写入 Mac？粘贴它返回的稿件").click();
+      await p.getByLabel("试稿 JSON").fill('{"format":"iwonder-1"}');
+      await click("预览试稿");
+      await p.getByRole("alert").filter({ hasText: "仅接收一篇" }).waitFor();
+      await p.getByLabel("试稿 JSON").fill(JSON.stringify(sample));
+      await click("预览试稿");
+      await click("取消");
+      await click("查看投递");
+      await click(name);
+      await p.getByText("确认收录", { exact: true }).waitFor();
+      assert(!(await state()).items.some((x) => x.id === sample.items[0].id));
+      await click("取消");
+      await p.locator("nav .settings").click();
+      await click("Agent");
+      console.log(
+        "PASS Grok trial link, isolated folder, paste and file review",
+      );
+    }
     await click("选择目录");
     await p.getByText(inbox, { exact: true }).waitFor();
   } finally {
