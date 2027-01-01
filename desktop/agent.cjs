@@ -63,16 +63,22 @@ function agent(store, refresh, port = 0) {
   server.requestTimeout = 15000;
   return {
     localPublisher: (token) => {
+      if (!token) store.set("localAutoCollect", false);
       local = token
         ? {
             id: "local-cli",
             name: "Mac 供稿接口",
             hash: digest(token),
             read: false,
-            trusted: false,
+            trusted: store.get("localAutoCollect") === true,
             update: false,
           }
         : undefined;
+    },
+    setLocalAutoCollect(enabled) {
+      if (!local) throw Error("请先启用 Mac 供稿接口");
+      store.set("localAutoCollect", enabled === true);
+      local.trusted = enabled === true;
     },
     info: () => ({
       url: server.listening

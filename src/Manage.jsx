@@ -664,16 +664,28 @@ function Agents() {
 }
 function MacPublisher() {
   const { state, change, invoke } = useApp();
+  const publisher = state.agent.grants.find((g) => g.id === "local-cli");
   return (
     <>
       <h2>Mac 供稿接口</h2>
       <p className="muted">
         适合能在这台 Mac 上执行命令的
-        Bot。启用后，同一系统用户下的程序可读取关注主题和供稿偏好，提交的内容先进入收件箱。不能读取书架或覆盖旧稿。
+        Bot。启用后，同一系统用户下的程序可读取关注主题和供稿偏好，新稿默认进入收件箱待审。不能读取书架或覆盖旧稿。
       </p>
-      {state.agent.grants.some((g) => g.id === "local-cli") ? (
+      {publisher ? (
         <div className="hint">
           <strong>供稿接口已启用</strong>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={publisher.trusted === true}
+              onChange={(e) => change("setLocalAutoCollect", e.target.checked)}
+            />
+            自动收录 Mac 供稿接口的新稿
+          </label>
+          <small>
+            适用于当前 Mac 账号下所有使用此接口的程序。开启后新稿直接进入信息流，已有待审稿仍需确认。关闭后新稿恢复待审。
+          </small>
           <p>
             首次让 Bot 在这台 Mac 上运行 ~/.local/bin/iwonder
             读取规则。之后可以说「把最近的科技新闻投给 iWonder」。请保持 iWonder

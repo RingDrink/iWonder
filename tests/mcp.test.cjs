@@ -128,3 +128,40 @@ test(
     assert.equal(fs.readFileSync(bin, "utf8"), "unrelated");
   },
 );
+
+test("Mac auto-collection is opt-in, insert-only and reset by revocation", async (t) => {
+  const db = openStore(":memory:", require("../desktop/seed.json"));
+  const api = agent(db, () => {});
+  t.after(() => {
+    api.stop();
+    db.close();
+  });
+  await api.start();
+  api.localPublisher("fixture");
+  const send = (data) =>
+    fetch(api.info().url, {
+      method: data ? "POST" : "GET",
+      headers: {
+        Authorization: "Bearer fixture",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(data),
+    });
+  const pending = structuredClone(sample);
+  pending.items[0].title += " 待审";
+  assert.equal((await (await send(pending)).json()).queued, 2);
+  api.setLocalAutoCollect(true);
+  api.localPublisher("fixture");
+  assert.equal((await (await send(sample)).json()).added, 2);
+  assert.equal(db.get("queue").length, 1);
+  assert.equal((await send()).status, 403);
+  assert.match((await (await send(pending)).json()).error, /只能新增/);
+  api.setLocalAutoCollect(false);
+  assert.equal((await (await send(sample)).json()).queued, 2);
+  api.setLocalAutoCollect(true);
+  api.localPublisher(null);
+  assert.equal((await send(sample)).status, 401);
+  assert.throws(() => api.setLocalAutoCollect(true), /先启用/);
+  api.localPublisher("fixture");
+  assert.equal(api.info().grants[0].trusted, false);
+});

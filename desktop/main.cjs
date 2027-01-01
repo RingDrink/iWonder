@@ -153,6 +153,7 @@ else {
   }
   const actions = {
     startPublisher,
+    setLocalAutoCollect: (enabled) => api.setLocalAutoCollect(enabled),
     introducePublisher: async () => {
       if (!api.info().grants.some((g) => g.id === "local-cli"))
         throw Error("请先启用 Mac 供稿接口");
