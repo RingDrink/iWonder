@@ -146,3 +146,28 @@ test("queue a burst of covers without dropping URLs or exceeding four downloads"
   assert.equal(peak, 4);
   assert.equal(results.filter(Boolean).length, 70);
 });
+
+test("hide only duplicated trailing news credits while retaining the original submission", () => {
+  const source = "联合早报",
+    url = "https://example.org/news?a=1",
+    date = "2026-12-03";
+  const credit = `来源：${source}。原文：${url}。报道日期：${date}。`;
+  const text = "据报道，听证日期定为 12 月 17 日。";
+  const x = { ...story, source, url, date, body: text + " " + credit };
+  const [shown] = linkNews([x, term(source)]);
+  assert.equal(shown.body, text);
+  assert.deepEqual(shown.links, []);
+  assert.equal(x.body, text + " " + credit);
+  assert.equal(linkNews([{ ...x, links: ["a", "b", "c", "d"] }])[0].body, text);
+  for (const other of [
+    { source: "另一来源" },
+    { date: "2026-12-04" },
+    { url: undefined },
+    { body: credit + "\n" + text },
+    { body: credit },
+    { kind: "article" },
+  ]) {
+    const original = { ...x, ...other };
+    assert.equal(linkNews([original])[0].body, original.body);
+  }
+});

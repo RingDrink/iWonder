@@ -14,7 +14,16 @@ function contains(text, term) {
   }
   return false;
 }
-// Derive links for reading only. Leave submitted records intact for deduplication and sync.
+// Only remove a trailing credit when the reader already has all three fields.
+function readingCopy(x) {
+  if (!x.source || !x.url || !x.date) return x;
+  const suffix = `来源：${x.source}。原文：${x.url}。报道日期：${x.date}。`;
+  const raw = x.body.trimEnd();
+  if (!raw.endsWith(suffix)) return x;
+  const body = raw.slice(0, -suffix.length).trimEnd();
+  return body ? { ...x, body } : x;
+}
+// Leave submitted records intact for deduplication and sync.
 function linkNews(items) {
   const terms = new Map();
   for (const item of items)
@@ -27,8 +36,10 @@ function linkNews(items) {
   const sorted = [...terms]
     .filter(([, id]) => id)
     .sort(([a], [b]) => b.length - a.length);
-  return items.map((x) => {
-    if (x.kind !== "event" || x.links.length >= 4) return x;
+  return items.map((item) => {
+    if (item.kind !== "event") return item;
+    const x = readingCopy(item);
+    if (x.links.length >= 4) return x;
     const text = (
         x.title +
         " " +
