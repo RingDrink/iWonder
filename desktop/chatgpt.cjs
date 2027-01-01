@@ -128,7 +128,7 @@ function chatgpt({
         /unexpected argument ['"]--forced-login-method['"]/.test(diagnostic)
       )
         return fail(
-          "Codex CLI 版本过旧，无法连接 ChatGPT。请通过原安装渠道更新 Codex CLI，再点「连接 ChatGPT」。",
+          "Codex CLI 版本过旧，无法连接 ChatGPT。请通过原安装渠道更新 Codex CLI，再重试。",
         );
       fail("Codex 已退出，请检查登录和版本");
     });
@@ -154,6 +154,13 @@ function chatgpt({
         return;
       }
       const { id, method, params: p, result: r } = m;
+      if (
+        id === 2 &&
+        m.error?.message === "workspace routing discovery timed out"
+      )
+        return fail(
+          "检查 ChatGPT 账号超时。请确认当前网络能打开 ChatGPT 后重试。",
+        );
       if (m.error && id === 4) return fail(unsupported);
       if (m.error)
         return fail("Codex 请求失败：" + String(m.error.message).slice(0, 180));

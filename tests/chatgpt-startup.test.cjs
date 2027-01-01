@@ -31,7 +31,7 @@ exit 2
       return chatgpt({ mode: "login" });
     };
     await assert.rejects(run("forced-login-method"), (err) => {
-      assert.match(err.message, /Codex CLI 版本过旧.*更新.*连接 ChatGPT/);
+      assert.match(err.message, /Codex CLI 版本过旧.*更新.*重试/);
       assert.doesNotMatch(err.message, /private diagnostic/);
       return true;
     });
