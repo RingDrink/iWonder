@@ -206,9 +206,13 @@ test("independent Markdown imports on different days converge without conflict c
   assert.equal(conflicts, 0);
   assert.equal(value.items.length, 1);
 });
-test("Mac proxy mappings work for the eight built-in subscriptions without trusting arbitrary addresses", async (t) => {
+test("Mac proxy mappings work for known subscriptions without trusting arbitrary addresses", async (t) => {
   const { fetchFeed } = require("../desktop/fetch-feed.cjs");
-  const presets = require("../desktop/feed-presets.json");
+  const presets = [
+    ...require("../desktop/feed-presets.json"),
+    ["ArchDaily", "https://feeds.feedburner.com/Archdaily", "建筑"],
+    ["Aeon", "https://aeon.co/feed.rss", "哲学"],
+  ];
   const { Readable } = require("node:stream");
   const lookup = t.mock.method(
     require("node:dns/promises"),
@@ -236,6 +240,8 @@ test("Mac proxy mappings work for the eight built-in subscriptions without trust
   for (const [, url, topic] of presets)
     assert.equal((await fetchFeed({ url, topic }, [])).length, 1);
   for (const url of [
+    "https://feeds.feedburner.com/other",
+    "https://aeon.co/feed.rss?extra=1",
     "https://www.solidot.org/other",
     "https://www.solidot.org:8443/index.rss",
     "https://example.org/custom",

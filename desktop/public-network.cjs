@@ -11,6 +11,16 @@ const publisherDomains = [
   "news.ycombinator.com",
   "floodlightnews.org",
 ];
+// Only these exact feed endpoints may use a mapped address. In particular,
+// FeedBurner hosts unrelated publishers on the same domain.
+const mappedFeeds = new Set([
+  "https://aeon.co/feed.rss",
+  "https://www.smithsonianmag.com/rss/latest_articles/",
+  "https://www.thisiscolossal.com/feed/",
+  "https://feeds.feedburner.com/Archdaily",
+  "https://www.gamedeveloper.com/rss.xml",
+  "https://www.nature.com/nature.rss",
+]);
 const special = new BlockList();
 for (const [address, bits] of [
   ["2001::", 23],
@@ -48,6 +58,7 @@ function safeAddress(ip, host, href, article = false) {
   if (a === 198 && (b === 18 || b === 19))
     return (
       presetUrls.has(href) ||
+      (!article && mappedFeeds.has(href)) ||
       (article &&
         publisherDomains.some(
           (domain) => host === domain || host.endsWith("." + domain),
@@ -88,7 +99,11 @@ async function publicResponse(u, signal, accept, article = false) {
           signal,
           family,
           lookup: (_h, _o, cb) => cb(null, address, family),
-          headers: { Accept: accept, "Accept-Encoding": "identity" },
+          headers: {
+            Accept: accept,
+            "Accept-Encoding": "identity",
+            ...(!article && { "User-Agent": "iWonder (RSS reader)" }),
+          },
         },
         resolve,
       )
