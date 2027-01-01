@@ -87,7 +87,7 @@ function chatgpt({
       "-c",
       "features.memories=false",
     ],
-    { cwd, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] },
+    { cwd, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
   );
   return new Promise((resolve, reject) => {
     let finished = false,
@@ -112,13 +112,31 @@ function chatgpt({
     }
     const fail = (e) => finish(null, e);
     child.on("error", () => fail("无法启动 Codex CLI"));
+    // Only inspect startup diagnostics. Never expose raw CLI output to the UI.
+    let starting = true;
+    let diagnostic = "";
+    child.stderr.setEncoding("utf8").on("data", (chunk) => {
+      if (starting && diagnostic.length < 4096)
+        diagnostic += chunk.slice(0, 4096 - diagnostic.length);
+    });
     child.on("close", () => {
       try {
         fs.rmdirSync(cwd);
       } catch {}
+      if (
+        starting &&
+        /unexpected argument ['"]--forced-login-method['"]/.test(diagnostic)
+      )
+        return fail(
+          "Codex CLI 版本过旧，无法连接 ChatGPT。请通过原安装渠道更新 Codex CLI，再重试。",
+        );
       fail("Codex 已退出，请检查登录和版本");
     });
-    child.stdin.on("error", () => fail("Codex 连接中断"));
+    child.stdin.on("error", (err) => {
+      // Early exits can close stdin before the diagnostic reaches stderr.
+      if (starting && err.code === "EPIPE") return;
+      fail("Codex 连接中断");
+    });
     signal?.addEventListener("abort", cancel, { once: true });
     if (signal?.aborted) return cancel();
     const rpc = (id, method, params = {}) =>
@@ -136,11 +154,20 @@ function chatgpt({
         return;
       }
       const { id, method, params: p, result: r } = m;
+      if (
+        id === 2 &&
+        m.error?.message === "workspace routing discovery timed out"
+      )
+        return fail(
+          "检查 ChatGPT 账号超时。请确认当前网络能打开 ChatGPT 后重试。",
+        );
       if (m.error && id === 4) return fail(unsupported);
       if (m.error)
         return fail("Codex 请求失败：" + String(m.error.message).slice(0, 180));
       if (method && id != null) return fail("阅读模式不允许调用外部工具");
       if (id === 1) {
+        starting = false;
+        diagnostic = "";
         rpc(undefined, "initialized");
         rpc(2, "account/read", { refreshToken: false });
       }

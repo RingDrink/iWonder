@@ -23,23 +23,32 @@ import { mobile } from "./portable";
 export function Connect({ onDone }) {
   const { invoke, refresh, notice } = useApp();
   const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
   return (
-    <button
-      className="primary"
-      disabled={pending}
-      onClick={async () => {
-        setPending(true);
-        const result = await invoke("connect");
-        setPending(false);
-        if (result) {
-          await refresh();
-          notice("已连接 ChatGPT · " + result);
-          onDone?.();
-        }
-      }}
-    >
-      {pending ? "正在连接…" : "连接 ChatGPT"}
-    </button>
+    <>
+      <button
+        className="primary"
+        disabled={pending}
+        onClick={async () => {
+          setPending(true);
+          setError("");
+          const result = await invoke("connect", undefined, setError);
+          setPending(false);
+          if (result) {
+            await refresh();
+            notice("已连接 ChatGPT · " + result);
+            onDone?.();
+          }
+        }}
+      >
+        {pending ? "正在连接…" : "连接 ChatGPT"}
+      </button>
+      {error && (
+        <small role="alert" className="error">
+          {error}
+        </small>
+      )}
+    </>
   );
 }
 export function CollectDialog({ item, close }) {

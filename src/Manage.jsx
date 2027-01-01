@@ -294,6 +294,7 @@ export function ImportPreview({ data, close, accept }) {
 }
 function Models() {
   const { state, change, run, busy, notice, invoke } = useApp();
+  const [checkError, setCheckError] = useState(null);
   const [choices, setChoices] = useState({}),
     [pending, setPending] = useState("");
   const [edit, setEdit] = useState(null);
@@ -301,6 +302,7 @@ function Models() {
   async function save(e) {
     e.preventDefault();
     if (await change("model", edit)) {
+      setCheckError(null);
       setEdit(null);
       notice("已设为默认模型，尚未发起请求");
     }
@@ -347,6 +349,7 @@ function Models() {
                   className="danger"
                   onClick={async () => {
                     if (del !== m.id) return setDel(m.id);
+                    setCheckError(null);
                     await change("remove", m.id);
                     setEdit(null);
                     setDel("");
@@ -355,9 +358,7 @@ function Models() {
                   {del === m.id ? "确认移除" : "移除"}
                 </button>
               )}
-              {m.id === "codex" ? (
-                <Connect />
-              ) : (
+              {m.id !== "codex" && (
                 <button
                   className="soft"
                   onClick={() =>
@@ -391,7 +392,10 @@ function Models() {
                 disabled={!!pending}
                 onClick={async () => {
                   setPending(m.id);
-                  const values = await invoke("listModels", m.id);
+                  setCheckError(null);
+                  const values = await invoke("listModels", m.id, (message) =>
+                    setCheckError({ id: m.id, message }),
+                  );
                   setPending("");
                   if (values) {
                     setChoices({ ...choices, [m.id]: values });
@@ -402,6 +406,11 @@ function Models() {
                 {pending === m.id ? "连接中…" : "检查连接与模型列表"}
               </button>
             </div>
+          )}
+          {m.configured && checkError?.id === m.id && (
+            <small role="alert" className="error">
+              {checkError.message}
+            </small>
           )}
           {edit?.id === m.id && (
             <form onSubmit={save}>
